@@ -116,12 +116,12 @@
   },
   "backups": [
     {
-      "id": "bk_1796026189_771148",
-      "name": "Ban goc hien tai (Weekly Arc)",
+      "id": "bk_1796028167_92aa8f",
+      "name": "Backup 15:42:47 30/11",
       "kind": "manual",
       "themeId": "midnight-ocean",
       "widgetCount": 4,
-      "createdAt": 1796026189,
+      "createdAt": 1796028167,
       "layout": {
         "widgets": [
           {
@@ -195,7 +195,6 @@
             "w": 516,
             "id": "w_calendar",
             "style": "weekly_arc",
-            "_weeklyView": "weekly",
             "fontFamily": "mono",
             "props": {
               "weekStartMonday": true,

@@ -199,8 +199,10 @@ def fetch_weather(city="Ho Chi Minh", lat=None, lon=None):
 
         wurl = (
             f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
-            f"&current_weather=true&daily=temperature_2m_max,temperature_2m_min,weathercode,sunrise,sunset"
-            f"&hourly=relativehumidity_2m&timezone=auto&forecast_days=2"
+            f"&current_weather=true"
+            f"&daily=temperature_2m_max,temperature_2m_min,weathercode,precipitation_probability_max,sunrise,sunset"
+            f"&hourly=temperature_2m,precipitation_probability,weathercode,relativehumidity_2m,surface_pressure"
+            f"&timezone=auto&forecast_days=7"
         )
         req = urllib.request.Request(wurl, headers={"User-Agent": "RotissKiosk/1.0"})
         with urllib.request.urlopen(req, timeout=5) as resp:
@@ -208,12 +210,30 @@ def fetch_weather(city="Ho Chi Minh", lat=None, lon=None):
 
         cw = wdata.get("current_weather") or {}
         daily = wdata.get("daily") or {}
+        hourly_raw = wdata.get("hourly") or {}
         code = int(cw.get("weathercode", 1))
         desc, icon = wmo_desc_vi(code)
         tmax = (daily.get("temperature_2m_max") or [cw.get("temperature", 30)])[0]
         tmin = (daily.get("temperature_2m_min") or [cw.get("temperature", 24)])[0]
-        hum_list = (wdata.get("hourly") or {}).get("relativehumidity_2m") or []
-        humidity = hum_list[0] if hum_list else 75
+
+        h_times = hourly_raw.get("time") or []
+        h_temps = hourly_raw.get("temperature_2m") or []
+        h_pops = hourly_raw.get("precipitation_probability") or []
+        h_codes = hourly_raw.get("weathercode") or []
+        hum_list = hourly_raw.get("relativehumidity_2m") or []
+        pres_list = hourly_raw.get("surface_pressure") or []
+
+        cur_time_str = str(cw.get("time") or "")
+        start_idx = 0
+        if cur_time_str and len(cur_time_str) >= 13:
+            prefix = cur_time_str[:13]
+            for idx, ts_str in enumerate(h_times):
+                if str(ts_str).startswith(prefix):
+                    start_idx = idx
+                    break
+
+        humidity = hum_list[start_idx] if start_idx < len(hum_list) and hum_list[start_idx] is not None else (hum_list[0] if hum_list else 75)
+        pressure = pres_list[start_idx] if start_idx < len(pres_list) and pres_list[start_idx] is not None else 1012
 
         def parse_hhmm_hour(iso_str, fallback_hr):
             try:
@@ -228,8 +248,45 @@ def fetch_weather(city="Ho Chi Minh", lat=None, lon=None):
         sunrise_hr = parse_hhmm_hour(sunrise_raw, 6.0)
         sunset_hr = parse_hhmm_hour(sunset_raw, 18.0)
 
+        hourly_compact = []
+        for idx in range(start_idx, min(len(h_times), start_idx + 8)):
+            t_str = str(h_times[idx])
+            hr_num = int(t_str.split("T")[1][:2]) if "T" in t_str else (idx % 24)
+            hh_lbl = "Bây giờ" if idx == start_idx else f"{hr_num:02d}h"
+            hc = int(h_codes[idx]) if idx < len(h_codes) and h_codes[idx] is not None else code
+            _, h_icon = wmo_desc_vi(hc)
+            if h_icon == "clear" and (hr_num >= int(sunset_hr) or hr_num < int(sunrise_hr)):
+                h_icon = "moon"
+            hourly_compact.append({
+                "label": hh_lbl,
+                "temp": round(float(h_temps[idx]), 1) if idx < len(h_temps) and h_temps[idx] is not None else round(float(cw.get("temperature", 25)), 1),
+                "pop": int(h_pops[idx]) if idx < len(h_pops) and h_pops[idx] is not None else 0,
+                "code": hc,
+                "icon": h_icon,
+            })
+
+        d_times = daily.get("time") or []
+        d_maxs = daily.get("temperature_2m_max") or []
+        d_mins = daily.get("temperature_2m_min") or []
+        d_codes = daily.get("weathercode") or []
+        d_pops = daily.get("precipitation_probability_max") or []
+        daily_compact = []
+        for idx in range(min(7, len(d_times))):
+            dc = int(d_codes[idx]) if idx < len(d_codes) and d_codes[idx] is not None else code
+            d_desc, d_icon = wmo_desc_vi(dc)
+            daily_compact.append({
+                "date": str(d_times[idx]),
+                "tempMax": round(float(d_maxs[idx]), 1) if idx < len(d_maxs) and d_maxs[idx] is not None else round(float(tmax), 1),
+                "tempMin": round(float(d_mins[idx]), 1) if idx < len(d_mins) and d_mins[idx] is not None else round(float(tmin), 1),
+                "pop": int(d_pops[idx]) if idx < len(d_pops) and d_pops[idx] is not None else 0,
+                "code": dc,
+                "icon": d_icon,
+                "desc": d_desc,
+            })
+
         result = {
             "ok": True,
+            "source": "pc",
             "city": resolved_city,
             "lat": round(float(lat), 4),
             "lon": round(float(lon), 4),
@@ -237,7 +294,9 @@ def fetch_weather(city="Ho Chi Minh", lat=None, lon=None):
             "tempMax": round(float(tmax), 1),
             "tempMin": round(float(tmin), 1),
             "wind": round(float(cw.get("windspeed", 0)), 1),
+            "windDir": int(cw.get("winddirection", 0) or 0),
             "humidity": int(humidity),
+            "pressure": int(round(float(pressure))),
             "code": code,
             "desc": desc,
             "icon": icon,
@@ -245,6 +304,8 @@ def fetch_weather(city="Ho Chi Minh", lat=None, lon=None):
             "sunset": sunset_raw,
             "sunriseHour": sunrise_hr,
             "sunsetHour": sunset_hr,
+            "hourly": hourly_compact,
+            "daily": daily_compact,
             "updatedAt": int(now),
         }
         with weather_lock:

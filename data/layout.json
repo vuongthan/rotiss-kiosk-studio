@@ -9,7 +9,7 @@
       "type": "clock",
       "h": 174,
       "bgColor": "#0f172a",
-      "w": 454,
+      "w": 976,
       "id": "w_clock",
       "style": "flip",
       "fontFamily": "mono",
@@ -66,19 +66,19 @@
       "fontScale": 1,
       "accentColor": "#38bdf8",
       "type": "calendar",
-      "h": 560,
+      "h": 372,
       "bgColor": "#0f172a",
       "w": 516,
       "id": "w_calendar",
       "style": "weekly_arc",
-      "_weeklyView": "weekly",
       "fontFamily": "mono",
       "props": {
         "weekStartMonday": true,
         "showLunar": true
       },
-      "y": 20,
-      "x": 488
+      "y": 208,
+      "x": 488,
+      "_weeklyView": "weekly"
     }
   ],
   "todos": [

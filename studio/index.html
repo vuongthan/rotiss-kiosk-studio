@@ -78,9 +78,9 @@
           <!-- Context-aware property controls rendered by app.js -->
         </div>
         <div class="toolbar-actions">
-          <label class="snap-toggle">
+          <label class="snap-toggle" title="Tự động bắt dính và kẻ đường gióng mép widget như PowerPoint (giữ Alt để tắt tạm)">
             <input type="checkbox" id="chkSnap" checked />
-            <span>Hít lưới</span>
+            <span>Hít gióng</span>
           </label>
           <button id="btnUndoUi" class="btn-ghost" disabled title="Hoàn tác thao tác vừa rồi (Ctrl+Z)">↩ Hoàn tác</button>
           <button id="btnBackupUi" class="btn-ghost" title="Lưu Backup màn hình hiện tại">💾 Backup</button>
@@ -99,6 +99,7 @@
 
             <!-- Interactive Widgets Layer (with subtle pixel shift indicator) -->
             <div id="widgetsLayer" class="widgets-layer"></div>
+            <svg id="snapGuidesLayer" class="snap-guides-layer" viewBox="0 0 1024 600" aria-hidden="true"></svg>
           </div>
         </div>
       </div>

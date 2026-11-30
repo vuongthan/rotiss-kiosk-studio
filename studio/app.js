@@ -241,8 +241,94 @@
     return "'Segoe UI', system-ui, sans-serif";
   }
 
-  function snapVal(v) {
-    return document.getElementById("chkSnap").checked ? Math.round(v / 8) * 8 : Math.round(v);
+  const SNAP_THRESH = 9;
+
+  function collectSnapTargets(excludeId) {
+    const vTargets = [
+      { pos: 0, spanMin: 0, spanMax: CH, kind: "canvas", weight: 2 },
+      { pos: 24, spanMin: 0, spanMax: CH, kind: "margin", weight: 2 },
+      { pos: CW / 2, spanMin: 0, spanMax: CH, kind: "canvas-center", weight: 1 },
+      { pos: CW - 24, spanMin: 0, spanMax: CH, kind: "margin", weight: 2 },
+      { pos: CW, spanMin: 0, spanMax: CH, kind: "canvas", weight: 2 },
+    ];
+    const hTargets = [
+      { pos: 0, spanMin: 0, spanMax: CW, kind: "canvas", weight: 2 },
+      { pos: 24, spanMin: 0, spanMax: CW, kind: "margin", weight: 2 },
+      { pos: CH / 2, spanMin: 0, spanMax: CW, kind: "canvas-center", weight: 1 },
+      { pos: CH - 24, spanMin: 0, spanMax: CW, kind: "margin", weight: 2 },
+      { pos: CH, spanMin: 0, spanMax: CW, kind: "canvas", weight: 2 },
+    ];
+    const sizeTargets = [];
+    for (const o of (layout?.widgets || [])) {
+      if (!o || o.id === excludeId) continue;
+      vTargets.push({ pos: o.x, spanMin: o.y, spanMax: o.y + o.h, kind: "widget-edge", weight: 0 });
+      vTargets.push({ pos: o.x + o.w, spanMin: o.y, spanMax: o.y + o.h, kind: "widget-edge", weight: 0 });
+      vTargets.push({ pos: Math.round(o.x + o.w / 2), spanMin: o.y, spanMax: o.y + o.h, kind: "widget-center", weight: 1 });
+      hTargets.push({ pos: o.y, spanMin: o.x, spanMax: o.x + o.w, kind: "widget-edge", weight: 0 });
+      hTargets.push({ pos: o.y + o.h, spanMin: o.x, spanMax: o.x + o.w, kind: "widget-edge", weight: 0 });
+      hTargets.push({ pos: Math.round(o.y + o.h / 2), spanMin: o.x, spanMax: o.x + o.w, kind: "widget-center", weight: 1 });
+      sizeTargets.push({ id: o.id, x: o.x, y: o.y, w: o.w, h: o.h });
+    }
+    return { vTargets, hTargets, sizeTargets };
+  }
+
+  function findClosestSnap(val, targets, thresh = SNAP_THRESH) {
+    let best = null;
+    let bestScore = Infinity;
+    for (const t of targets) {
+      const dist = Math.abs(val - t.pos);
+      if (dist <= thresh) {
+        const score = dist + (t.weight || 0) * 1.5;
+        if (score < bestScore) {
+          bestScore = score;
+          best = t;
+        }
+      }
+    }
+    return best;
+  }
+
+  function clearSnapGuides() {
+    const svg = document.getElementById("snapGuidesLayer");
+    if (svg) svg.innerHTML = "";
+  }
+
+  function renderSnapGuides(vGuides, hGuides, sizeMatches) {
+    const svg = document.getElementById("snapGuidesLayer");
+    if (!svg) return;
+    const parts = [];
+    for (const g of vGuides) {
+      const y1 = Math.max(0, Math.round(g.y1));
+      const y2 = Math.min(CH, Math.round(g.y2));
+      const col = g.kind.includes("center") ? "#38bdf8" : "#fb7185";
+      parts.push(`<line x1="${g.pos}" y1="${y1}" x2="${g.pos}" y2="${y2}" stroke="rgba(15,23,42,0.72)" stroke-width="3" stroke-dasharray="5 4"/>`);
+      parts.push(`<line x1="${g.pos}" y1="${y1}" x2="${g.pos}" y2="${y2}" stroke="${col}" stroke-width="1.6" stroke-dasharray="5 4"/>`);
+    }
+    for (const g of hGuides) {
+      const x1 = Math.max(0, Math.round(g.x1));
+      const x2 = Math.min(CW, Math.round(g.x2));
+      const col = g.kind.includes("center") ? "#38bdf8" : "#fb7185";
+      parts.push(`<line x1="${x1}" y1="${g.pos}" x2="${x2}" y2="${g.pos}" stroke="rgba(15,23,42,0.72)" stroke-width="3" stroke-dasharray="5 4"/>`);
+      parts.push(`<line x1="${x1}" y1="${g.pos}" x2="${x2}" y2="${g.pos}" stroke="${col}" stroke-width="1.6" stroke-dasharray="5 4"/>`);
+    }
+    for (const sm of sizeMatches) {
+      if (sm.axis === "w") {
+        for (const box of [sm.selfBox, sm.refBox]) {
+          const y = Math.min(CH - 8, box.y + box.h + 7);
+          parts.push(`<line x1="${box.x}" y1="${y}" x2="${box.x + box.w}" y2="${y}" stroke="#22d3ee" stroke-width="1.8"/>`);
+          parts.push(`<line x1="${box.x}" y1="${y - 4}" x2="${box.x}" y2="${y + 4}" stroke="#22d3ee" stroke-width="1.8"/>`);
+          parts.push(`<line x1="${box.x + box.w}" y1="${y - 4}" x2="${box.x + box.w}" y2="${y + 4}" stroke="#22d3ee" stroke-width="1.8"/>`);
+        }
+      } else {
+        for (const box of [sm.selfBox, sm.refBox]) {
+          const x = Math.min(CW - 8, box.x + box.w + 7);
+          parts.push(`<line x1="${x}" y1="${box.y}" x2="${x}" y2="${box.y + box.h}" stroke="#22d3ee" stroke-width="1.8"/>`);
+          parts.push(`<line x1="${x - 4}" y1="${box.y}" x2="${x + 4}" y2="${box.y}" stroke="#22d3ee" stroke-width="1.8"/>`);
+          parts.push(`<line x1="${x - 4}" y1="${box.y + box.h}" x2="${x + 4}" y2="${box.y + box.h}" stroke="#22d3ee" stroke-width="1.8"/>`);
+        }
+      }
+    }
+    svg.innerHTML = parts.join("");
   }
 
   function setStatus(msg) {
@@ -1539,31 +1625,161 @@
     const startY = e.clientY;
     const orig = { x: w.x, y: w.y, w: w.w, h: w.h };
     const beforeDrag = cleanLayoutClone(layout);
+    const snapPool = collectSnapTargets(w.id);
 
     function onMove(ev) {
       const dx = (ev.clientX - startX) / scale;
       const dy = (ev.clientY - startY) / scale;
+      const snapOn = document.getElementById("chkSnap").checked && !ev.altKey;
+      const vGuides = [];
+      const hGuides = [];
+      const sizeMatches = [];
+
       if (mode === "drag") {
-        w.x = Math.max(0, Math.min(CW - w.w, snapVal(orig.x + dx)));
-        w.y = Math.max(0, Math.min(CH - w.h, snapVal(orig.y + dy)));
+        let nx = Math.max(0, Math.min(CW - w.w, Math.round(orig.x + dx)));
+        let ny = Math.max(0, Math.min(CH - w.h, Math.round(orig.y + dy)));
+        if (snapOn) {
+          const xAnchors = [
+            { off: 0, val: nx },
+            { off: Math.round(w.w / 2), val: Math.round(nx + w.w / 2) },
+            { off: w.w, val: nx + w.w },
+          ];
+          let bestX = null;
+          for (const a of xAnchors) {
+            const hit = findClosestSnap(a.val, snapPool.vTargets);
+            if (hit && (!bestX || Math.abs(a.val - hit.pos) < bestX.dist)) {
+              bestX = { dist: Math.abs(a.val - hit.pos), off: a.off, hit };
+            }
+          }
+          if (bestX) {
+            nx = Math.max(0, Math.min(CW - w.w, bestX.hit.pos - bestX.off));
+            vGuides.push({
+              pos: bestX.hit.pos,
+              y1: Math.min(ny, bestX.hit.spanMin) - 8,
+              y2: Math.max(ny + w.h, bestX.hit.spanMax) + 8,
+              kind: bestX.hit.kind,
+            });
+          }
+
+          const yAnchors = [
+            { off: 0, val: ny },
+            { off: Math.round(w.h / 2), val: Math.round(ny + w.h / 2) },
+            { off: w.h, val: ny + w.h },
+          ];
+          let bestY = null;
+          for (const a of yAnchors) {
+            const hit = findClosestSnap(a.val, snapPool.hTargets);
+            if (hit && (!bestY || Math.abs(a.val - hit.pos) < bestY.dist)) {
+              bestY = { dist: Math.abs(a.val - hit.pos), off: a.off, hit };
+            }
+          }
+          if (bestY) {
+            ny = Math.max(0, Math.min(CH - w.h, bestY.hit.pos - bestY.off));
+            hGuides.push({
+              pos: bestY.hit.pos,
+              x1: Math.min(nx, bestY.hit.spanMin) - 8,
+              x2: Math.max(nx + w.w, bestY.hit.spanMax) + 8,
+              kind: bestY.hit.kind,
+            });
+          }
+        }
+        w.x = nx;
+        w.y = ny;
       } else {
         let nx = orig.x, ny = orig.y, nw = orig.w, nh = orig.h;
-        if (dir.includes("e")) nw = Math.max(120, snapVal(orig.w + dx));
-        if (dir.includes("s")) nh = Math.max(70, snapVal(orig.h + dy));
+        const origR = orig.x + orig.w;
+        const origB = orig.y + orig.h;
+
+        if (dir.includes("e")) {
+          let rawR = Math.min(CW, Math.max(orig.x + 120, Math.round(origR + dx)));
+          if (snapOn) {
+            const hitR = findClosestSnap(rawR, snapPool.vTargets);
+            if (hitR && hitR.pos >= orig.x + 120 && hitR.pos <= CW) {
+              rawR = hitR.pos;
+              vGuides.push({ pos: hitR.pos, y1: Math.min(ny, hitR.spanMin) - 10, y2: Math.max(ny + nh, hitR.spanMax) + 10, kind: hitR.kind });
+            } else {
+              const candW = rawR - orig.x;
+              const matchW = snapPool.sizeTargets.find(st => Math.abs(candW - st.w) <= 7 && orig.x + st.w <= CW);
+              if (matchW) {
+                rawR = orig.x + matchW.w;
+                sizeMatches.push({ axis: "w", refBox: matchW, selfBox: { x: orig.x, y: ny, w: matchW.w, h: nh } });
+              }
+            }
+          }
+          nw = rawR - orig.x;
+        }
         if (dir.includes("w")) {
-          const candX = Math.max(0, Math.min(orig.x + orig.w - 120, snapVal(orig.x + dx)));
-          nw = orig.w + (orig.x - candX);
-          nx = candX;
+          let rawL = Math.max(0, Math.min(origR - 120, Math.round(orig.x + dx)));
+          if (snapOn) {
+            const hitL = findClosestSnap(rawL, snapPool.vTargets);
+            if (hitL && hitL.pos >= 0 && hitL.pos <= origR - 120) {
+              rawL = hitL.pos;
+              vGuides.push({ pos: hitL.pos, y1: Math.min(ny, hitL.spanMin) - 10, y2: Math.max(ny + nh, hitL.spanMax) + 10, kind: hitL.kind });
+            } else {
+              const candW = origR - rawL;
+              const matchW = snapPool.sizeTargets.find(st => Math.abs(candW - st.w) <= 7 && origR - st.w >= 0);
+              if (matchW) {
+                rawL = origR - matchW.w;
+                sizeMatches.push({ axis: "w", refBox: matchW, selfBox: { x: rawL, y: ny, w: matchW.w, h: nh } });
+              }
+            }
+          }
+          nx = rawL;
+          nw = origR - rawL;
+        }
+        if (dir.includes("s")) {
+          let rawB = Math.min(CH, Math.max(orig.y + 70, Math.round(origB + dy)));
+          if (snapOn) {
+            const hitB = findClosestSnap(rawB, snapPool.hTargets);
+            if (hitB && hitB.pos >= orig.y + 70 && hitB.pos <= CH) {
+              rawB = hitB.pos;
+              hGuides.push({ pos: hitB.pos, x1: Math.min(nx, hitB.spanMin) - 10, x2: Math.max(nx + nw, hitB.spanMax) + 10, kind: hitB.kind });
+            } else {
+              const candH = rawB - orig.y;
+              const matchH = snapPool.sizeTargets.find(st => Math.abs(candH - st.h) <= 7 && orig.y + st.h <= CH);
+              if (matchH) {
+                rawB = orig.y + matchH.h;
+                sizeMatches.push({ axis: "h", refBox: matchH, selfBox: { x: nx, y: orig.y, w: nw, h: matchH.h } });
+              }
+            }
+          }
+          nh = rawB - orig.y;
         }
         if (dir.includes("n")) {
-          const candY = Math.max(0, Math.min(orig.y + orig.h - 70, snapVal(orig.y + dy)));
-          nh = orig.h + (orig.y - candY);
-          ny = candY;
+          let rawT = Math.max(0, Math.min(origB - 70, Math.round(orig.y + dy)));
+          if (snapOn) {
+            const hitT = findClosestSnap(rawT, snapPool.hTargets);
+            if (hitT && hitT.pos >= 0 && hitT.pos <= origB - 70) {
+              rawT = hitT.pos;
+              hGuides.push({ pos: hitT.pos, x1: Math.min(nx, hitT.spanMin) - 10, x2: Math.max(nx + nw, hitT.spanMax) + 10, kind: hitT.kind });
+            } else {
+              const candH = origB - rawT;
+              const matchH = snapPool.sizeTargets.find(st => Math.abs(candH - st.h) <= 7 && origB - st.h >= 0);
+              if (matchH) {
+                rawT = origB - matchH.h;
+                sizeMatches.push({ axis: "h", refBox: matchH, selfBox: { x: nx, y: rawT, w: nw, h: matchH.h } });
+              }
+            }
+          }
+          ny = rawT;
+          nh = origB - rawT;
         }
-        nw = Math.min(nw, CW - nx);
-        nh = Math.min(nh, CH - ny);
         w.x = nx; w.y = ny; w.w = nw; w.h = nh;
       }
+
+      for (const vg of vGuides) {
+        vg.y1 = Math.min(vg.y1, w.y - 10);
+        vg.y2 = Math.max(vg.y2, w.y + w.h + 10);
+      }
+      for (const hg of hGuides) {
+        hg.x1 = Math.min(hg.x1, w.x - 10);
+        hg.x2 = Math.max(hg.x2, w.x + w.w + 10);
+      }
+      for (const sm of sizeMatches) {
+        sm.selfBox = { x: w.x, y: w.y, w: w.w, h: w.h };
+      }
+      renderSnapGuides(vGuides, hGuides, sizeMatches);
+
       const box = document.querySelector(`.widget-box[data-id="${w.id}"]`);
       if (box) {
         box.style.left = w.x + "px";
@@ -1575,11 +1791,13 @@
           if (content) content.innerHTML = renderWidgetContent(w);
         }
       }
-      setStatus(`${w.type.toUpperCase()} — X:${w.x} Y:${w.y} (${w.w}×${w.h})`);
+      const snapHint = (vGuides.length || hGuides.length || sizeMatches.length) ? " • [Đã bắt gióng]" : "";
+      setStatus(`${w.type.toUpperCase()} — X:${w.x} Y:${w.y} (${w.w}×${w.h})${snapHint}`);
     }
 
     function onUp() {
       isDragging = false;
+      clearSnapGuides();
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
       if (w.x !== orig.x || w.y !== orig.y || w.w !== orig.w || w.h !== orig.h) {

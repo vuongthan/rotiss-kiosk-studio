@@ -34,13 +34,13 @@ Hệ thống biến màn hình Android ô tô/đầu rời **ROTISS A3 (Android 
    *(Lưu ý mở rộng phần cứng: Radio FM/AM tích hợp trên màn hình Android dùng tuner riêng ~87.5–108 MHz nên không thể học trực tiếp sóng RF 433/315 MHz của công tắc đèn; nếu muốn điều khiển công tắc RF từ màn hình cần dùng cầu nối ESP32 + module thu/phát RF 433 MHz qua USB OTG Serial hoặc Wi-Fi HTTP).*
 
 2. **Xây dựng Studio thiết kế trên PC (`studio/` + `server/server.py`)**:
-   - Canvas tỉ lệ chuẩn `1024×600`, hít lưới 8px, kéo thả / co giãn từng widget, chỉnh màu nền, độ mờ (`opacity`), độ trong thẻ lật (`flipOpacity`), bo góc, font, cỡ chữ.
+   - Canvas tỉ lệ chuẩn `1024×600`, bắt điểm đường gióng mép / tâm / đồng kích thước kiểu PowerPoint (**Smart Guides**) khi kéo thả và co giãn từng widget (giữ `Alt` để tắt bắt điểm tạm thời), chỉnh màu nền, độ mờ (`opacity`), độ trong thẻ lật (`flipOpacity`), bo góc, font, cỡ chữ.
    - Đồng bộ trực tiếp bài hát/YouTube đang phát & âm lượng hệ thống trên Windows qua `win_media.ps1` (SMTC) với 2 chiều điều khiển (`Prev`, `Play/Pause`, `Next`, `Vol-`, `Vol+`).
-   - Lấy dữ liệu thời tiết & mốc bình minh/hoàng hôn thực từ Open-Meteo qua server PC (và dự phòng trực tiếp HTTP trên Android khi không bật PC).
+   - Lấy dữ liệu thời tiết, dự báo 8 giờ + 7 ngày & mốc bình minh/hoàng hôn thực từ Open-Meteo qua server PC (và dự phòng trực tiếp HTTP trên Android khi không bật PC).
 
 3. **Widget Đồng hồ, Thời tiết & Lịch Âm/Dương Việt Nam**:
    - **ClockWidgetView**: Đồng hồ lật 3D nửa trên/nửa dưới chia khít đúng tâm chữ số `"00"` dựa trên số đo `Paint.getTextBounds`, hỗ trợ chế độ kính trong suốt/mờ (`0%`–`90%`) để tránh burn-in, và lược bỏ dòng ngày/tháng thừa để nhường không gian cho số giờ lớn.
-   - **WeatherWidgetView**: Tự động chuyển pha Mặt Trời ↔ Mặt Trăng dựa theo giờ `sunriseHour`/`sunsetHour` thực tế trong ngày, kèm hiệu ứng mây, nắng gắt, mưa rơi, giông sét, băng tuyết.
+   - **WeatherWidgetView & WeatherDetailView**: Tự động chuyển pha Mặt Trời ↔ Mặt Trăng dựa theo giờ `sunriseHour`/`sunsetHour` thực tế trong ngày, kèm hiệu ứng mây, nắng gắt, mưa rơi, giông sét, băng tuyết. Chạm vào widget Thời tiết để mở bảng chi tiết Bento nhẹ (Canvas 1 View duy nhất: dự báo 8 giờ có icon trăng ban đêm, 7 ngày tới, biểu đồ đường cong, độ ẩm/gió/áp suất, bản đồ gió, đổi khu vực nhanh) và **tự động đóng quay về màn hình chính sau 30 giây** không thao tác.
    - **LunarMonthView**: Tính Âm lịch Việt Nam (múi giờ `+7`, thuật toán Hồ Ngọc Đức) ngay trên máy Android. Hỗ trợ 3 kiểu:
      - `month_lunar`: Lịch tháng đủ 7 cột + ngày Âm ở góc.
      - `weekly_arc`: Thiết kế vòm cong 7 ngày quanh hôm nay, dải kính mờ dần ở hai mép, chuyển đổi **Weekly | Monthly**, icon vector trăng khuyết bật/tắt Âm lịch, nhấn `+ Việc mới` để ghi chú nhanh ngay trên màn hình, vùng chạm mở rộng tối ưu cho cảm ứng trên xe.

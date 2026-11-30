@@ -49,7 +49,11 @@ public class MainActivity extends Activity {
             + "}";
 
     private BackgroundView bgView;
+    private FrameLayout rootLayout;
     private FrameLayout widgetsLayer;
+    private WeatherDetailView weatherDetailView;
+    private JSONObject latestWeatherJson;
+    private final java.util.HashMap<String, JSONObject> recentCitiesMap = new java.util.HashMap<String, JSONObject>();
     private final List<WeatherWidgetView> weatherViews = new ArrayList<WeatherWidgetView>();
     private final List<WidgetCards.MediaCardView> mediaViews = new ArrayList<WidgetCards.MediaCardView>();
     private final List<Integer> mediaAccents = new ArrayList<Integer>();
@@ -70,6 +74,13 @@ public class MainActivity extends Activity {
     private Bitmap glassOverlayBmp = null;
     private String weatherCity = "Ho Chi Minh";
     private volatile boolean weatherFetching = false;
+    private static final long WEATHER_DETAIL_AUTO_CLOSE_MS = 30000L;
+    private final Runnable weatherDetailTimeoutTask = new Runnable() {
+        @Override
+        public void run() {
+            closeWeatherDetail();
+        }
+    };
 
     private final int[][] shiftOffsets = {
             {0, 0}, {4, 2}, {6, 0}, {4, -3}, {0, -5}, {-4, -3}, {-6, 0}, {-4, 3}
@@ -134,16 +145,16 @@ public class MainActivity extends Activity {
             baseVolMusic = Math.max(2, max / 2);
         }
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.BLACK);
+        rootLayout = new FrameLayout(this);
+        rootLayout.setBackgroundColor(Color.BLACK);
         bgView = new BackgroundView(this);
-        root.addView(bgView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        rootLayout.addView(bgView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         widgetsLayer = new FrameLayout(this);
         widgetsLayer.setClipChildren(false);
         widgetsLayer.setClipToPadding(false);
-        root.addView(widgetsLayer, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        setContentView(root);
+        rootLayout.addView(widgetsLayer, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        setContentView(rootLayout);
 
         startService(new Intent(this, KioskHttpService.class));
         applyLayoutFromPrefs();
@@ -180,11 +191,16 @@ public class MainActivity extends Activity {
         uiHandler.removeCallbacks(mediaPollTask);
         uiHandler.removeCallbacks(weatherPollTask);
         uiHandler.removeCallbacks(pixelShiftTask);
+        uiHandler.removeCallbacks(weatherDetailTimeoutTask);
         super.onPause();
     }
 
     @Override
     public void onBackPressed() {
+        if (weatherDetailView != null) {
+            closeWeatherDetail();
+            return;
+        }
         // Kiosk mode: ignore Back key on launcher
     }
 
@@ -359,8 +375,17 @@ public class MainActivity extends Activity {
                     wv.configure(bgColor, bgOpacity, textColor, accentColor, radius, fontFam, fontScale, weatherCity);
                     try {
                         String cachedWx = getSharedPreferences(KioskHttpService.PREFS, MODE_PRIVATE).getString("weatherCacheJson", "");
-                        if (cachedWx.length() > 0) wv.updateData(new JSONObject(cachedWx));
+                        if (cachedWx.length() > 0) {
+                            latestWeatherJson = new JSONObject(cachedWx);
+                            wv.updateData(latestWeatherJson);
+                        }
                     } catch (Exception ignored) {}
+                    wv.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            openWeatherDetail();
+                        }
+                    });
                     weatherViews.add(wv);
                     widgetView = wv;
                 } else if ("todo".equals(type)) {
@@ -502,8 +527,124 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private void openWeatherDetail() {
+        if (weatherDetailView != null || rootLayout == null) return;
+        weatherDetailView = new WeatherDetailView(this, new WeatherDetailView.Listener() {
+            @Override
+            public void onClose() {
+                closeWeatherDetail();
+            }
+
+            @Override
+            public void onRefresh() {
+                fetchWeatherAsync(true);
+            }
+
+            @Override
+            public void onChangeCityPrompt() {
+                showWeatherCityDialog();
+            }
+
+            @Override
+            public void onSelectCity(String nextCity) {
+                if (nextCity == null || nextCity.trim().length() == 0) return;
+                resetWeatherDetailTimeout();
+                weatherCity = nextCity.trim();
+                JSONObject cached = recentCitiesMap.get(weatherCity.toLowerCase());
+                if (cached != null && weatherDetailView != null) {
+                    weatherDetailView.setWeatherData(cached);
+                } else if (weatherDetailView != null) {
+                    weatherDetailView.setLoading(true);
+                }
+                refreshQuickCities();
+                fetchWeatherAsync(true);
+            }
+
+            @Override
+            public void onUserInteraction() {
+                resetWeatherDetailTimeout();
+            }
+        });
+        rootLayout.addView(weatherDetailView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        if (latestWeatherJson != null) {
+            weatherDetailView.setWeatherData(latestWeatherJson);
+        }
+        refreshQuickCities();
+        if (latestWeatherJson == null || !latestWeatherJson.has("hourly") || !latestWeatherJson.has("daily")) {
+            weatherDetailView.setLoading(true);
+            fetchWeatherAsync(true);
+        }
+        resetWeatherDetailTimeout();
+    }
+
+    private void resetWeatherDetailTimeout() {
+        uiHandler.removeCallbacks(weatherDetailTimeoutTask);
+        if (weatherDetailView != null) {
+            uiHandler.postDelayed(weatherDetailTimeoutTask, WEATHER_DETAIL_AUTO_CLOSE_MS);
+        }
+    }
+
+    private void closeWeatherDetail() {
+        uiHandler.removeCallbacks(weatherDetailTimeoutTask);
+        if (weatherDetailView != null && rootLayout != null) {
+            rootLayout.removeView(weatherDetailView);
+            weatherDetailView = null;
+        }
+    }
+
+    private void refreshQuickCities() {
+        if (weatherDetailView == null) return;
+        String[] presets = {"Ho Chi Minh", "Ha Noi", "Da Nang"};
+        String c1 = "Ho Chi Minh", c2 = "Da Nang";
+        int picked = 0;
+        for (int i = 0; i < presets.length; i++) {
+            if (!presets[i].equalsIgnoreCase(weatherCity)) {
+                if (picked == 0) c1 = presets[i];
+                else if (picked == 1) c2 = presets[i];
+                picked++;
+            }
+        }
+        JSONObject j1 = recentCitiesMap.get(c1.toLowerCase());
+        JSONObject j2 = recentCitiesMap.get(c2.toLowerCase());
+        String t1 = j1 != null ? (Math.round(j1.optDouble("temp", 28)) + "°") : "Xem ›";
+        String m1 = j1 != null ? j1.optString("desc", "Chạm để xem") : "Chạm để cập nhật";
+        String t2 = j2 != null ? (Math.round(j2.optDouble("temp", 26)) + "°") : "Xem ›";
+        String m2 = j2 != null ? j2.optString("desc", "Chạm để xem") : "Chạm để cập nhật";
+        weatherDetailView.setQuickCities(c1, t1, m1, c2, t2, m2);
+    }
+
+    private void showWeatherCityDialog() {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setText(weatherCity);
+        input.setHint("Nhập tên thành phố (vd: Ha Noi, Da Nang)...");
+        input.setSingleLine(true);
+        new AlertDialog.Builder(this)
+                .setTitle("Đổi thành phố thời tiết")
+                .setView(input)
+                .setPositiveButton("Xem", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String next = input.getText().toString().trim();
+                        if (next.length() == 0) return;
+                        weatherCity = next;
+                        if (weatherDetailView != null) {
+                            weatherDetailView.setLoading(true);
+                            refreshQuickCities();
+                        }
+                        fetchWeatherAsync(true);
+                    }
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
+    }
+
     private void fetchWeatherAsync() {
-        if (weatherViews.isEmpty() || weatherFetching) return;
+        fetchWeatherAsync(false);
+    }
+
+    private void fetchWeatherAsync(final boolean forceNow) {
+        if ((!forceNow && weatherViews.isEmpty()) || weatherFetching) return;
         weatherFetching = true;
         final String pcUrl = getPcUrl();
         final String targetCity = weatherCity;
@@ -516,14 +657,14 @@ public class MainActivity extends Activity {
                     if (pcUrl.length() > 0) {
                         try {
                             String url = pcUrl + "/api/weather?city=" + java.net.URLEncoder.encode(targetCity, "UTF-8");
-                            String res = httpGet(url, 1200, 2500);
+                            String res = httpGet(url, 1200, 2800);
                             if (res != null) {
                                 JSONObject candidate = new JSONObject(res);
                                 if (candidate.optBoolean("ok", false)) wx = candidate;
                             }
                         } catch (Exception ignored) {}
                     }
-                    // 2. Fallback: PC offline -> fetch ultra-light ~600B plain-HTTP forecast directly
+                    // 2. Fallback: PC offline -> fetch compact plain-HTTP forecast directly
                     if (wx == null) {
                         wx = fetchWeatherDirectOnline(targetCity);
                     }
@@ -534,14 +675,29 @@ public class MainActivity extends Activity {
                     uiHandler.post(new Runnable() {
                         @Override
                         public void run() {
+                            latestWeatherJson = finalWx;
+                            recentCitiesMap.put(targetCity.toLowerCase(), finalWx);
+                            recentCitiesMap.put(finalWx.optString("city", targetCity).toLowerCase(), finalWx);
                             for (int i = 0; i < weatherViews.size(); i++) {
                                 weatherViews.get(i).updateData(finalWx);
+                            }
+                            if (weatherDetailView != null) {
+                                weatherDetailView.setWeatherData(finalWx);
+                                refreshQuickCities();
                             }
                         }
                     });
                 } catch (Exception ignored) {
                 } finally {
                     weatherFetching = false;
+                    if (weatherDetailView != null) {
+                        uiHandler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (weatherDetailView != null) weatherDetailView.setLoading(false);
+                            }
+                        });
+                    }
                 }
             }
         }).start();
@@ -587,29 +743,93 @@ public class MainActivity extends Activity {
             }
 
             String wurl = "http://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
-                    + "&current_weather=true&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=1";
-            String wRes = httpGet(wurl, 2500, 4000);
+                    + "&current_weather=true"
+                    + "&daily=temperature_2m_max,temperature_2m_min,weathercode,precipitation_probability_max,sunrise,sunset"
+                    + "&hourly=temperature_2m,precipitation_probability,weathercode,relativehumidity_2m,surface_pressure"
+                    + "&timezone=auto&forecast_days=7";
+            String wRes = httpGet(wurl, 2500, 4500);
             if (wRes == null) return null;
             JSONObject wdata = new JSONObject(wRes);
             JSONObject cw = wdata.optJSONObject("current_weather");
             JSONObject daily = wdata.optJSONObject("daily");
+            JSONObject hourlyRaw = wdata.optJSONObject("hourly");
             if (cw == null) return null;
 
             double temp = Math.round(cw.optDouble("temperature", 25.0) * 10.0) / 10.0;
+            int code = cw.optInt("weathercode", 1);
+            String[] mapped = mapWmoVi(code);
             double tmax = temp, tmin = temp;
             String srRaw = "", ssRaw = "";
+            JSONArray dailyCompact = new JSONArray();
             if (daily != null) {
+                JSONArray dTimes = daily.optJSONArray("time");
                 JSONArray maxArr = daily.optJSONArray("temperature_2m_max");
                 JSONArray minArr = daily.optJSONArray("temperature_2m_min");
+                JSONArray dCodes = daily.optJSONArray("weathercode");
+                JSONArray dPops = daily.optJSONArray("precipitation_probability_max");
                 JSONArray srArr = daily.optJSONArray("sunrise");
                 JSONArray ssArr = daily.optJSONArray("sunset");
                 if (maxArr != null && maxArr.length() > 0) tmax = Math.round(maxArr.optDouble(0, temp) * 10.0) / 10.0;
                 if (minArr != null && minArr.length() > 0) tmin = Math.round(minArr.optDouble(0, temp) * 10.0) / 10.0;
                 if (srArr != null && srArr.length() > 0) srRaw = srArr.optString(0, "");
                 if (ssArr != null && ssArr.length() > 0) ssRaw = ssArr.optString(0, "");
+                int dn = dTimes != null ? Math.min(7, dTimes.length()) : 0;
+                for (int i = 0; i < dn; i++) {
+                    int dc = dCodes != null ? dCodes.optInt(i, code) : code;
+                    String[] dm = mapWmoVi(dc);
+                    JSONObject dobj = new JSONObject();
+                    dobj.put("date", dTimes.optString(i, ""));
+                    dobj.put("tempMax", maxArr != null ? Math.round(maxArr.optDouble(i, tmax) * 10.0) / 10.0 : tmax);
+                    dobj.put("tempMin", minArr != null ? Math.round(minArr.optDouble(i, tmin) * 10.0) / 10.0 : tmin);
+                    dobj.put("pop", dPops != null ? dPops.optInt(i, 0) : 0);
+                    dobj.put("code", dc);
+                    dobj.put("icon", dm[1]);
+                    dailyCompact.put(dobj);
+                }
             }
-            int code = cw.optInt("weathercode", 1);
-            String[] mapped = mapWmoVi(code);
+
+            int humidity = 75;
+            int pressure = 1012;
+            JSONArray hourlyCompact = new JSONArray();
+            if (hourlyRaw != null) {
+                JSONArray hTimes = hourlyRaw.optJSONArray("time");
+                JSONArray hTemps = hourlyRaw.optJSONArray("temperature_2m");
+                JSONArray hPops = hourlyRaw.optJSONArray("precipitation_probability");
+                JSONArray hCodes = hourlyRaw.optJSONArray("weathercode");
+                JSONArray hHums = hourlyRaw.optJSONArray("relativehumidity_2m");
+                JSONArray hPres = hourlyRaw.optJSONArray("surface_pressure");
+                String curTime = cw.optString("time", "");
+                String prefix = curTime.length() >= 13 ? curTime.substring(0, 13) : "";
+                int startIdx = 0;
+                if (hTimes != null && prefix.length() > 0) {
+                    for (int i = 0; i < hTimes.length(); i++) {
+                        if (hTimes.optString(i, "").startsWith(prefix)) { startIdx = i; break; }
+                    }
+                }
+                if (hHums != null && startIdx < hHums.length()) humidity = hHums.optInt(startIdx, 75);
+                if (hPres != null && startIdx < hPres.length()) pressure = (int) Math.round(hPres.optDouble(startIdx, 1012.0));
+                double srHr = parseIsoHour(srRaw, 6.0);
+                double ssHr = parseIsoHour(ssRaw, 18.0);
+                int hn = hTimes != null ? Math.min(hTimes.length(), startIdx + 8) : 0;
+                for (int i = startIdx; i < hn; i++) {
+                    String ts = hTimes.optString(i, "");
+                    int ti = ts.indexOf('T');
+                    int hrNum = (ti >= 0 && ts.length() >= ti + 3) ? Integer.parseInt(ts.substring(ti + 1, ti + 3)) : (i % 24);
+                    String lbl = (i == startIdx) ? "Bây giờ" : ((hrNum < 10 ? "0" : "") + hrNum + "h");
+                    int hc = hCodes != null ? hCodes.optInt(i, code) : code;
+                    String[] hm = mapWmoVi(hc);
+                    String hIcon = hm[1];
+                    if ("clear".equals(hIcon) && (hrNum >= (int) ssHr || hrNum < (int) srHr)) hIcon = "moon";
+                    JSONObject hobj = new JSONObject();
+                    hobj.put("label", lbl);
+                    hobj.put("temp", hTemps != null ? Math.round(hTemps.optDouble(i, temp) * 10.0) / 10.0 : temp);
+                    hobj.put("pop", hPops != null ? hPops.optInt(i, 0) : 0);
+                    hobj.put("code", hc);
+                    hobj.put("icon", hIcon);
+                    hourlyCompact.put(hobj);
+                }
+            }
+
             JSONObject wx = new JSONObject();
             wx.put("ok", true);
             wx.put("source", "direct");
@@ -620,6 +840,9 @@ public class MainActivity extends Activity {
             wx.put("tempMax", tmax);
             wx.put("tempMin", tmin);
             wx.put("wind", Math.round(cw.optDouble("windspeed", 0.0) * 10.0) / 10.0);
+            wx.put("windDir", cw.optInt("winddirection", 0));
+            wx.put("humidity", humidity);
+            wx.put("pressure", pressure);
             wx.put("code", code);
             wx.put("desc", mapped[0]);
             wx.put("icon", mapped[1]);
@@ -627,6 +850,8 @@ public class MainActivity extends Activity {
             wx.put("sunset", ssRaw);
             wx.put("sunriseHour", parseIsoHour(srRaw, 6.0));
             wx.put("sunsetHour", parseIsoHour(ssRaw, 18.0));
+            wx.put("hourly", hourlyCompact);
+            wx.put("daily", dailyCompact);
             return wx;
         } catch (Exception ignored) {
             return null;
