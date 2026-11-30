@@ -28,7 +28,7 @@ Hệ thống biến màn hình Android ô tô/đầu rời **ROTISS A3 (Android 
 ## 2. Quá trình thực hiện & Nhật ký kỹ thuật
 
 1. **Khảo sát phần cứng & tối ưu hóa màn hình Android 4.2.2 (`ROTISS A3`)**:
-   - Kết nối ADB qua Wi-Fi (`172.31.98.70:5555`), sao lưu danh sách toàn bộ gói cài đặt (`packages-before.txt`, `disabled-before.txt`, `settings-before.txt`).
+   - Kết nối ADB qua Wi-Fi (`<device IP>:5555`), sao lưu danh sách toàn bộ gói cài đặt (`packages-before.txt`, `disabled-before.txt`, `settings-before.txt`).
    - Gỡ bỏ (uninstall) 12 ứng dụng rác / phần mềm nội địa Trung Quốc (`TXZ`, `Kuwo`, `Baidu News`, `Amap`, `QQ`, `EasyConnected NetLink`...) và tắt an toàn (`pm disable`) 11 dịch vụ phần cứng không dùng trên bàn làm việc (`DVD`, `DVR`, `TPMS`, `DualZone`, `IRRemote`, `USBSwitch`...).
    - Giữ lại các dịch vụ lõi và biên dịch trực tiếp app Android thuần Java (`targetSdk 17`, không phụ thuộc thư viện nặng) để tiết kiệm tối đa RAM/CPU trên chip lõi cũ.
    *(Lưu ý mở rộng phần cứng: Radio FM/AM tích hợp trên màn hình Android dùng tuner riêng ~87.5–108 MHz nên không thể học trực tiếp sóng RF 433/315 MHz của công tắc đèn; nếu muốn điều khiển công tắc RF từ màn hình cần dùng cầu nối ESP32 + module thu/phát RF 433 MHz qua USB OTG Serial hoặc Wi-Fi HTTP).*
@@ -68,47 +68,47 @@ Xem chi tiết danh sách 12 package remove và 11 package disable trong [`scrip
 
 ```powershell
 # 1. Sao lưu danh sách app & settings gốc trước khi thao tác
-powershell -ExecutionPolicy Bypass -File .\scripts\adb_debloat_rotiss.ps1 -DeviceIp 172.31.98.70 -Action backup
+powershell -ExecutionPolicy Bypass -File .\scripts\adb_debloat_rotiss.ps1 -DeviceIp <device IP> -Action backup
 
 # 2. Thực thi gỡ (pm uninstall) và tắt (pm disable) bloatware
-powershell -ExecutionPolicy Bypass -File .\scripts\adb_debloat_rotiss.ps1 -DeviceIp 172.31.98.70 -Action debloat
+powershell -ExecutionPolicy Bypass -File .\scripts\adb_debloat_rotiss.ps1 -DeviceIp <device IP> -Action debloat
 
 # 3. Bật lại các app đã disable (nếu cần khôi phục)
-powershell -ExecutionPolicy Bypass -File .\scripts\adb_debloat_rotiss.ps1 -DeviceIp 172.31.98.70 -Action restore
+powershell -ExecutionPolicy Bypass -File .\scripts\adb_debloat_rotiss.ps1 -DeviceIp <device IP> -Action restore
 ```
 
 Hoặc chạy trực tiếp từng lệnh ADB thủ công:
 
 ```bash
 # Kết nối ADB Wi-Fi
-adb connect 172.31.98.70
+adb connect <device IP>
 
 # Gỡ ứng dụng rác / app Trung Quốc
-adb -s 172.31.98.70:5555 shell pm uninstall --user 0 com.txznet.txz
-adb -s 172.31.98.70:5555 shell pm uninstall --user 0 cn.kuwo.kwmusiccar
-adb -s 172.31.98.70:5555 shell pm uninstall --user 0 com.baidu.news
-adb -s 172.31.98.70:5555 shell pm uninstall --user 0 com.autonavi.amapauto
+adb -s <device IP>:5555 shell pm uninstall --user 0 com.txznet.txz
+adb -s <device IP>:5555 shell pm uninstall --user 0 cn.kuwo.kwmusiccar
+adb -s <device IP>:5555 shell pm uninstall --user 0 com.baidu.news
+adb -s <device IP>:5555 shell pm uninstall --user 0 com.autonavi.amapauto
 
 # Tắt app hệ thống không dùng
-adb -s 172.31.98.70:5555 shell pm disable com.clw.dvd
-adb -s 172.31.98.70:5555 shell pm disable com.clw.cardvr
-adb -s 172.31.98.70:5555 shell pm disable com.imotor.tpms.main
-adb -s 172.31.98.70:5555 shell pm disable com.android.dualzone
+adb -s <device IP>:5555 shell pm disable com.clw.dvd
+adb -s <device IP>:5555 shell pm disable com.clw.cardvr
+adb -s <device IP>:5555 shell pm disable com.imotor.tpms.main
+adb -s <device IP>:5555 shell pm disable com.android.dualzone
 ```
 
 ### 3.2. Cài đặt & quản lý Rotiss Kiosk Launcher
 ```powershell
 # Build & cài đặt RotissKiosk.apk + mở Launcher
-powershell -ExecutionPolicy Bypass -File .\scripts\adb_kiosk_launcher.ps1 -DeviceIp 172.31.98.70 -Action install
+powershell -ExecutionPolicy Bypass -File .\scripts\adb_kiosk_launcher.ps1 -DeviceIp <device IP> -Action install
 
 # Đặt làm màn hình Home mặc định (tắt Launcher3 gốc nếu cần cố định Kiosk)
-powershell -ExecutionPolicy Bypass -File .\scripts\adb_kiosk_launcher.ps1 -DeviceIp 172.31.98.70 -Action set-home
+powershell -ExecutionPolicy Bypass -File .\scripts\adb_kiosk_launcher.ps1 -DeviceIp <device IP> -Action set-home
 
 # Kiểm tra RAM & trạng thái HTTP service (:8766)
-powershell -ExecutionPolicy Bypass -File .\scripts\adb_kiosk_launcher.ps1 -DeviceIp 172.31.98.70 -Action status
+powershell -ExecutionPolicy Bypass -File .\scripts\adb_kiosk_launcher.ps1 -DeviceIp <device IP> -Action status
 
 # Khôi phục Launcher3 mặc định của máy
-powershell -ExecutionPolicy Bypass -File .\scripts\adb_kiosk_launcher.ps1 -DeviceIp 172.31.98.70 -Action restore-stock-launcher
+powershell -ExecutionPolicy Bypass -File .\scripts\adb_kiosk_launcher.ps1 -DeviceIp <device IP> -Action restore-stock-launcher
 ```
 
 ---
@@ -117,7 +117,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\adb_kiosk_launcher.ps1 -Devic
 
 1. **Chạy Web Studio trên Windows**:
    - Mở `start_studio.bat` (hoặc cài tự chạy cùng Windows qua `install_autostart.bat`).
-   - Truy cập `http://localhost:8765`, nhập IP thiết bị (`172.31.98.70`), bấm **Connect**, thiết kế giao diện rồi bấm **UPDATE UI**.
+   - Truy cập `http://localhost:8765`, nhập IP thiết bị (`<device IP>`), bấm **Connect**, thiết kế giao diện rồi bấm **UPDATE UI**.
 2. **Build lại APK Android** (yêu cầu `.toolchain/` đã cấu hình Android SDK Platform 17/34 & JDK):
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\android\build.ps1
