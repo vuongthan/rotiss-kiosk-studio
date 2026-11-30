@@ -53,6 +53,17 @@ public class MainActivity extends Activity {
     private FrameLayout widgetsLayer;
     private WeatherDetailView weatherDetailView;
     private JSONObject latestWeatherJson;
+    private NewsDetailView newsDetailView;
+    private JSONObject latestNewsJson;
+    private String currentNewsTopic = "";
+    private volatile int newsRequestSeq = 0;
+    private static final long NEWS_DETAIL_AUTO_CLOSE_MS = 30000L;
+    private final Runnable newsDetailTimeoutTask = new Runnable() {
+        @Override
+        public void run() {
+            closeNewsDetail();
+        }
+    };
     private final java.util.HashMap<String, JSONObject> recentCitiesMap = new java.util.HashMap<String, JSONObject>();
     private final List<WeatherWidgetView> weatherViews = new ArrayList<WeatherWidgetView>();
     private final List<WidgetCards.MediaCardView> mediaViews = new ArrayList<WidgetCards.MediaCardView>();
@@ -192,11 +203,16 @@ public class MainActivity extends Activity {
         uiHandler.removeCallbacks(weatherPollTask);
         uiHandler.removeCallbacks(pixelShiftTask);
         uiHandler.removeCallbacks(weatherDetailTimeoutTask);
+        uiHandler.removeCallbacks(newsDetailTimeoutTask);
         super.onPause();
     }
 
     @Override
     public void onBackPressed() {
+        if (newsDetailView != null) {
+            closeNewsDetail();
+            return;
+        }
         if (weatherDetailView != null) {
             closeWeatherDetail();
             return;
@@ -342,6 +358,12 @@ public class MainActivity extends Activity {
                     cv.setRetro(isRetro);
                     cv.setLiquidGlass(isLiquid);
                     cv.configure(style, bgColor, bgOpacity, flipOp, textColor, accentColor, fontFam, fontScale, showSec, use24h, showLunar);
+                    cv.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            openNewsDetail();
+                        }
+                    });
                     cv.setOnLongClickListener(new View.OnLongClickListener() {
                         @Override
                         public boolean onLongClick(View v) {
@@ -591,6 +613,248 @@ public class MainActivity extends Activity {
             rootLayout.removeView(weatherDetailView);
             weatherDetailView = null;
         }
+    }
+
+    private void openNewsDetail() {
+        if (newsDetailView != null || rootLayout == null) return;
+        closeWeatherDetail();
+        newsDetailView = new NewsDetailView(this, new NewsDetailView.Listener() {
+            @Override
+            public void onClose() {
+                closeNewsDetail();
+            }
+
+            @Override
+            public void onRefresh() {
+                resetNewsDetailTimeout();
+                fetchNewsAsync(true);
+            }
+
+            @Override
+            public void onOpenArticle(String url, String title) {
+                resetNewsDetailTimeout();
+                openUrlOnPcAsync(url);
+            }
+
+            @Override
+            public void onSelectTopic(String topic) {
+                currentNewsTopic = topic != null ? topic : "";
+                resetNewsDetailTimeout();
+                fetchNewsAsync(true);
+            }
+
+            @Override
+            public void onUserInteraction() {
+                resetNewsDetailTimeout();
+            }
+        });
+        currentNewsTopic = "";
+        rootLayout.addView(newsDetailView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        if (latestNewsJson == null) {
+            try {
+                String cached = getSharedPreferences(KioskHttpService.PREFS, MODE_PRIVATE).getString("newsCacheJson", "");
+                if (cached.length() > 0) latestNewsJson = new JSONObject(cached);
+            } catch (Exception ignored) {}
+        }
+        if (latestNewsJson != null) {
+            newsDetailView.setNewsData(latestNewsJson);
+        } else {
+            newsDetailView.setLoading(true);
+        }
+        resetNewsDetailTimeout();
+        fetchNewsAsync(false);
+    }
+
+    private void resetNewsDetailTimeout() {
+        uiHandler.removeCallbacks(newsDetailTimeoutTask);
+        if (newsDetailView != null) {
+            uiHandler.postDelayed(newsDetailTimeoutTask, NEWS_DETAIL_AUTO_CLOSE_MS);
+        }
+    }
+
+    private void closeNewsDetail() {
+        uiHandler.removeCallbacks(newsDetailTimeoutTask);
+        if (newsDetailView != null && rootLayout != null) {
+            rootLayout.removeView(newsDetailView);
+            newsDetailView = null;
+        }
+    }
+
+    private void fetchNewsAsync(final boolean forceRefresh) {
+        final int mySeq = ++newsRequestSeq;
+        final String pcUrl = getPcUrl();
+        final String topicSnap = currentNewsTopic;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    JSONObject news = null;
+                    if (pcUrl.length() > 0) {
+                        try {
+                            String url = pcUrl + "/api/news?force=" + (forceRefresh ? "1" : "0")
+                                    + "&topic=" + java.net.URLEncoder.encode(topicSnap, "UTF-8");
+                            String res = httpGet(url, 1200, 3800);
+                            if (res != null) {
+                                JSONObject cand = new JSONObject(res);
+                                if (cand.optBoolean("ok", false)) news = cand;
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                    if (mySeq != newsRequestSeq) return;
+                    if (news == null) {
+                        news = fetchNewsDirectOnline(topicSnap);
+                    }
+                    if (mySeq != newsRequestSeq || news == null || !news.optBoolean("ok", false)) return;
+
+                    if (topicSnap.length() == 0) {
+                        try {
+                            getSharedPreferences(KioskHttpService.PREFS, MODE_PRIVATE).edit()
+                                    .putString("newsCacheJson", news.toString()).commit();
+                        } catch (Exception ignored) {}
+                    }
+                    final JSONObject finalNews = news;
+                    uiHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (mySeq != newsRequestSeq) return;
+                            if (topicSnap.length() == 0) latestNewsJson = finalNews;
+                            if (newsDetailView != null) {
+                                newsDetailView.setNewsData(finalNews);
+                            }
+                        }
+                    });
+                } catch (Exception ignored) {
+                } finally {
+                    if (mySeq == newsRequestSeq && newsDetailView != null) {
+                        uiHandler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (mySeq == newsRequestSeq && newsDetailView != null) newsDetailView.setLoading(false);
+                            }
+                        });
+                    }
+                }
+            }
+        }).start();
+    }
+
+    private JSONObject fetchNewsDirectOnline(String topic) {
+        try {
+            String topicRss = null;
+            if ("Thời sự".equals(topic)) topicRss = "https://vnexpress.net/rss/thoi-su.rss";
+            else if ("Kinh doanh".equals(topic)) topicRss = "https://vnexpress.net/rss/kinh-doanh.rss";
+            else if ("Thế giới".equals(topic)) topicRss = "https://vnexpress.net/rss/the-gioi.rss";
+            else if ("Công nghệ".equals(topic)) topicRss = "https://vnexpress.net/rss/so-hoa.rss";
+            else if ("Thể thao".equals(topic)) topicRss = "https://vnexpress.net/rss/the-thao.rss";
+
+            JSONArray latest;
+            JSONArray hot;
+            if (topicRss != null) {
+                JSONArray all = parseRss2Json("http://api.rss2json.com/v1/api.json?rss_url=" + java.net.URLEncoder.encode(topicRss, "UTF-8"), 10);
+                latest = new JSONArray();
+                hot = new JSONArray();
+                for (int i = 0; i < all.length(); i++) {
+                    if (i < 5) latest.put(all.get(i));
+                    else hot.put(all.get(i));
+                }
+                if (hot.length() == 0) hot = latest;
+            } else {
+                latest = parseRss2Json("http://api.rss2json.com/v1/api.json?rss_url=https%3A%2F%2Fvnexpress.net%2Frss%2Ftin-moi-nhat.rss", 5);
+                hot = parseRss2Json("http://api.rss2json.com/v1/api.json?rss_url=https%3A%2F%2Fvnexpress.net%2Frss%2Ftin-noi-bat.rss", 5);
+            }
+            if (latest.length() == 0 && hot.length() == 0) return null;
+            if (hot.length() == 0) hot = latest;
+            if (latest.length() == 0) latest = hot;
+            JSONObject out = new JSONObject();
+            out.put("ok", true);
+            out.put("source", "direct");
+            out.put("provider", "VnExpress");
+            out.put("topic", topic != null ? topic : "");
+            out.put("latest", latest);
+            out.put("hot", hot);
+            JSONArray topics = new JSONArray();
+            topics.put("Thời sự"); topics.put("Kinh doanh"); topics.put("Thế giới"); topics.put("Công nghệ"); topics.put("Thể thao");
+            out.put("topics", topics);
+            return out;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private JSONArray parseRss2Json(String apiUrl, int limit) {
+        JSONArray arr = new JSONArray();
+        try {
+            String raw = httpGet(apiUrl, 2500, 4500);
+            if (raw == null) return arr;
+            JSONObject root = new JSONObject(raw);
+            JSONArray items = root.optJSONArray("items");
+            if (items == null) return arr;
+            int n = Math.min(limit, items.length());
+            for (int i = 0; i < n; i++) {
+                JSONObject it = items.optJSONObject(i);
+                if (it == null) continue;
+                String title = it.optString("title", "").replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
+                String link = it.optString("link", "").trim();
+                String desc = it.optString("description", "").replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
+                String pub = it.optString("pubDate", "");
+                String tm = pub.length() >= 16 ? pub.substring(11, 16) : "";
+                if (title.length() == 0 || link.length() == 0) continue;
+                JSONObject o = new JSONObject();
+                o.put("title", title);
+                o.put("summary", desc.length() > 150 ? desc.substring(0, 150) : desc);
+                o.put("link", link);
+                o.put("time", tm);
+                arr.put(o);
+            }
+        } catch (Exception ignored) {}
+        return arr;
+    }
+
+    private void openUrlOnPcAsync(final String articleUrl) {
+        final String pcUrl = getPcUrl();
+        if (pcUrl.length() == 0 || articleUrl == null || articleUrl.length() == 0) {
+            if (newsDetailView != null) newsDetailView.setStatusBanner("⚠️ Chưa kết nối PC — không mở được trên trình duyệt PC");
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                boolean ok = false;
+                try {
+                    URL u = new URL(pcUrl + "/api/open_url");
+                    HttpURLConnection c = (HttpURLConnection) u.openConnection();
+                    c.setRequestMethod("POST");
+                    c.setConnectTimeout(1800);
+                    c.setReadTimeout(2500);
+                    c.setDoOutput(true);
+                    c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                    JSONObject body = new JSONObject();
+                    body.put("url", articleUrl);
+                    byte[] payload = body.toString().getBytes("UTF-8");
+                    c.setFixedLengthStreamingMode(payload.length);
+                    c.setRequestProperty("Content-Length", String.valueOf(payload.length));
+                    OutputStream os = c.getOutputStream();
+                    os.write(payload);
+                    os.flush();
+                    os.close();
+                    ok = (c.getResponseCode() == 200);
+                    c.disconnect();
+                } catch (Exception ignored) {}
+                final boolean opened = ok;
+                uiHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (newsDetailView != null) {
+                            newsDetailView.setStatusBanner(opened
+                                    ? "✓ Đã mở bài viết trên trình duyệt mặc định của PC!"
+                                    : "⚠️ PC đang offline — không mở được trình duyệt PC");
+                        }
+                    }
+                });
+            }
+        }).start();
     }
 
     private void refreshQuickCities() {

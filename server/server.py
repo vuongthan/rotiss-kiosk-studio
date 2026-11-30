@@ -1,7 +1,10 @@
 import base64
+import email.utils
 import hashlib
+import html as html_lib
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -9,6 +12,8 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import webbrowser
+import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -27,6 +32,7 @@ os.makedirs(STUDIO_DIR, exist_ok=True)
 file_lock = threading.Lock()
 media_lock = threading.Lock()
 weather_lock = threading.Lock()
+news_lock = threading.Lock()
 
 media_cache = {
     "title": "",
@@ -40,6 +46,131 @@ media_cache = {
     "thumbBytes": b"",
 }
 weather_cache = {"ts": 0, "key": "", "data": None}
+news_cache = {"ts": 0, "data": None}
+
+
+def clean_rss_text(raw):
+    if not raw:
+        return ""
+    txt = re.sub(r"<[^>]+>", " ", str(raw))
+    txt = html_lib.unescape(txt)
+    txt = re.sub(r"\s+", " ", txt).strip()
+    return txt
+
+
+def parse_rss_time(pub_str):
+    try:
+        dt = email.utils.parsedate_to_datetime(pub_str)
+        return dt.strftime("%H:%M")
+    except Exception:
+        return ""
+
+
+def fetch_rss_items(url, limit=6):
+    req = urllib.request.Request(url, headers={"User-Agent": "RotissKiosk/1.0"})
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        data = resp.read()
+    root = ET.fromstring(data)
+    out = []
+    for it in root.findall(".//item"):
+        title = clean_rss_text(it.findtext("title", ""))
+        link = (it.findtext("link", "") or "").strip()
+        summary = clean_rss_text(it.findtext("description", ""))
+        pub_t = parse_rss_time(it.findtext("pubDate", ""))
+        if not title or not link:
+            continue
+        out.append({
+            "title": title,
+            "summary": summary[:160],
+            "link": link,
+            "time": pub_t,
+        })
+        if len(out) >= limit:
+            break
+    return out
+
+
+TOPIC_RSS_MAP = {
+    "Thời sự": "https://vnexpress.net/rss/thoi-su.rss",
+    "Kinh doanh": "https://vnexpress.net/rss/kinh-doanh.rss",
+    "Thế giới": "https://vnexpress.net/rss/the-gioi.rss",
+    "Công nghệ": "https://vnexpress.net/rss/so-hoa.rss",
+    "Thể thao": "https://vnexpress.net/rss/the-thao.rss",
+}
+DEFAULT_TOPICS = ["Thời sự", "Kinh doanh", "Thế giới", "Công nghệ", "Thể thao"]
+
+
+def fetch_news_vn(topic="", force=False):
+    topic_key = (topic or "").strip()
+    now = time.time()
+    with news_lock:
+        cached = news_cache.get(topic_key)
+        if not force and cached and now - cached["ts"] < 300:
+            return cached["data"]
+
+    try:
+        topic_url = TOPIC_RSS_MAP.get(topic_key)
+        if topic_url:
+            items = fetch_rss_items(topic_url, limit=10)
+            latest = items[:5]
+            hot = items[5:10] if len(items) > 5 else items[:5]
+        else:
+            latest = fetch_rss_items("https://vnexpress.net/rss/tin-moi-nhat.rss", limit=6)
+            hot = fetch_rss_items("https://vnexpress.net/rss/tin-noi-bat.rss", limit=6)
+
+        result = {
+            "ok": True,
+            "source": "pc",
+            "provider": "VnExpress",
+            "topic": topic_key,
+            "latest": latest,
+            "hot": hot,
+            "topics": DEFAULT_TOPICS,
+            "updatedAt": int(now),
+        }
+        with news_lock:
+            news_cache[topic_key] = {"ts": now, "data": result}
+        return result
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def open_url_in_default_browser(url):
+    if os.name == "nt":
+        import ctypes
+        import shlex
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice") as k:
+                progid, _ = winreg.QueryValueEx(k, "ProgId")
+            with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, progid + r"\shell\open\command") as k:
+                cmd_tpl, _ = winreg.QueryValueEx(k, None)
+            parts = shlex.split(cmd_tpl, posix=False)
+            args = []
+            replaced = False
+            for p in parts:
+                clean_p = p.strip('"')
+                if "%1" in clean_p:
+                    args.append(clean_p.replace("%1", url))
+                    replaced = True
+                else:
+                    args.append(clean_p)
+            if not replaced:
+                args.append(url)
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 1  # SW_SHOWNORMAL
+            subprocess.Popen(args, startupinfo=si, close_fds=True)
+            print(f"[OPEN_URL] Launched via UserChoice ({progid}): {url}")
+            sys.stdout.flush()
+            return True
+        except Exception as ex:
+            print(f"[OPEN_URL] UserChoice fallback ({ex}): {url}")
+            sys.stdout.flush()
+        rc = ctypes.windll.shell32.ShellExecuteW(None, "open", url, None, None, 1)
+        if rc > 32:
+            return True
+    return webbrowser.open(url, new=2)
 
 
 def read_json(path, default):
@@ -489,6 +620,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             city = (qs.get("city") or [cfg.get("weatherCity", "Ho Chi Minh")])[0]
             return self.send_json(fetch_weather(city=city))
 
+        if path == "/api/news":
+            qs = urllib.parse.parse_qs(parsed.query)
+            force = (qs.get("force") or ["0"])[0] == "1"
+            topic = (qs.get("topic") or [""])[0]
+            return self.send_json(fetch_news_vn(topic=topic, force=force))
+
         return self.send_json({"error": "Not found"}, 404)
 
     def do_POST(self):
@@ -669,6 +806,16 @@ class StudioHandler(BaseHTTPRequestHandler):
                     "sharpUrl": f"/assets/{sharp_name}?t={int(time.time())}",
                     "blurUrl": f"/assets/{blur_name}?t={int(time.time())}",
                 })
+            except Exception as e:
+                return self.send_json({"ok": False, "error": str(e)}, 500)
+
+        if path == "/api/open_url":
+            url = (body.get("url") or "").strip()
+            if not url.startswith(("http://", "https://")):
+                return self.send_json({"ok": False, "error": "URL không hợp lệ"}, 400)
+            try:
+                opened = open_url_in_default_browser(url)
+                return self.send_json({"ok": bool(opened), "url": url})
             except Exception as e:
                 return self.send_json({"ok": False, "error": str(e)}, 500)
 

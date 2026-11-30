@@ -9,7 +9,7 @@
       "type": "clock",
       "h": 174,
       "bgColor": "#0f172a",
-      "w": 976,
+      "w": 984,
       "id": "w_clock",
       "style": "flip",
       "fontFamily": "mono",
@@ -19,7 +19,7 @@
         "showSeconds": true
       },
       "y": 24,
-      "x": 24
+      "x": 20
     },
     {
       "borderRadius": 18,
@@ -28,7 +28,7 @@
       "fontScale": 1,
       "accentColor": "#38bdf8",
       "type": "weather",
-      "h": 212,
+      "h": 210,
       "bgColor": "#0f172a",
       "w": 454,
       "id": "w_weather",
@@ -37,7 +37,7 @@
       "props": {
         "city": "Ha noi"
       },
-      "y": 206,
+      "y": 208,
       "x": 20
     },
     {
@@ -62,7 +62,7 @@
     {
       "borderRadius": 18,
       "textColor": "#f8fafc",
-      "bgOpacity": 0,
+      "bgOpacity": 0.39,
       "fontScale": 1,
       "accentColor": "#38bdf8",
       "type": "calendar",
