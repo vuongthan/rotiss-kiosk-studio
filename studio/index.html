@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rotiss Kiosk — Design Studio (1024×600)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- LEFT SIDEBAR: Tool Rails + Panel + Bottom-Left IP Connect & UPDATE UI -->
+    <aside class="left-sidebar">
+      <div class="sidebar-top">
+        <!-- Vertical Category Rail (Canva-style) -->
+        <nav class="tool-rail" aria-label="Danh mục thiết kế">
+          <button class="rail-btn active" data-tab="templates" title="Chủ đề mẫu">
+            <span class="rail-icon">🎨</span>
+            <span class="rail-label">Mẫu</span>
+          </button>
+          <button class="rail-btn" data-tab="clock" title="Đồng hồ">
+            <span class="rail-icon">🕒</span>
+            <span class="rail-label">Đồng hồ</span>
+          </button>
+          <button class="rail-btn" data-tab="calendar" title="Lịch & Âm lịch">
+            <span class="rail-icon">📅</span>
+            <span class="rail-label">Lịch</span>
+          </button>
+          <button class="rail-btn" data-tab="weather" title="Thời tiết">
+            <span class="rail-icon">⛅</span>
+            <span class="rail-label">Thời tiết</span>
+          </button>
+          <button class="rail-btn" data-tab="todo" title="Nhắc việc">
+            <span class="rail-icon">📝</span>
+            <span class="rail-label">Nhắc việc</span>
+          </button>
+          <button class="rail-btn" data-tab="media" title="Windows Media">
+            <span class="rail-icon">🎵</span>
+            <span class="rail-label">PC Media</span>
+          </button>
+          <button class="rail-btn" data-tab="background" title="Nền & Bảo vệ màn hình">
+            <span class="rail-icon">🌊</span>
+            <span class="rail-label">Nền/AOD</span>
+          </button>
+        </nav>
+
+        <!-- Drawer Content for Selected Tab -->
+        <div class="tool-drawer" id="toolDrawer">
+          <!-- Populated dynamically by app.js -->
+        </div>
+      </div>
+
+      <!-- BOTTOM-LEFT CONNECTION BOX & UPDATE UI BUTTON -->
+      <div class="sidebar-bottom">
+        <div class="connect-box">
+          <div class="connect-title">KẾT NỐI MÀN HÌNH</div>
+          <div class="connect-row">
+            <input type="text" id="deviceIpInput" class="ip-input" placeholder="172.31.98.70" spellcheck="false" />
+            <button id="btnConnect" class="btn-connect">Connect</button>
+            <span id="connectBadge" class="connect-badge idle" title="Chưa kiểm tra">●</span>
+          </div>
+          <div id="connectMsg" class="connect-msg">Nhập IP màn hình rồi bấm Connect</div>
+        </div>
+        <button id="btnUpdateUi" class="btn-update-ui">
+          <span class="update-icon">🚀</span>
+          <span>UPDATE UI</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- RIGHT WORKSPACE: Property Toolbar + 1024x600 Interactive Canvas -->
+    <main class="workspace">
+      <header class="prop-toolbar" id="propToolbar">
+        <div class="toolbar-brand">
+          <strong>ROTISS STUDIO</strong>
+          <span class="res-pill">1024 × 600</span>
+        </div>
+        <div class="toolbar-controls" id="toolbarControls">
+          <!-- Context-aware property controls rendered by app.js -->
+        </div>
+        <div class="toolbar-actions">
+          <label class="snap-toggle">
+            <input type="checkbox" id="chkSnap" checked />
+            <span>Hít lưới</span>
+          </label>
+          <button id="btnUndoUi" class="btn-ghost" disabled title="Hoàn tác thao tác vừa rồi (Ctrl+Z)">↩ Hoàn tác</button>
+          <button id="btnBackupUi" class="btn-ghost" title="Lưu Backup màn hình hiện tại">💾 Backup</button>
+          <button id="btnRestorePreTheme" class="btn-ghost" disabled title="Khôi phục bản trước khi đổi Theme / Backup gần nhất">↺ Quay lại UI cũ</button>
+          <button id="btnSaveDraft" class="btn-ghost" title="Lưu layout.json trên PC">Lưu nháp</button>
+        </div>
+      </header>
+
+      <div class="canvas-stage" id="canvasStage">
+        <div class="canvas-frame-wrap" id="canvasFrameWrap">
+          <div class="canvas-1024" id="canvas1024">
+            <!-- Live Background Layer -->
+            <canvas id="bgCanvas" width="1024" height="600"></canvas>
+            <img id="bgImagePreview" class="bg-image-preview" alt="" />
+            <div id="bgDimOverlay" class="bg-dim-overlay"></div>
+
+            <!-- Interactive Widgets Layer (with subtle pixel shift indicator) -->
+            <div id="widgetsLayer" class="widgets-layer"></div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="workspace-footer">
+        <span id="statusText">Sẵn sàng — Kéo thả hoặc co giãn góc widget trên khung 1024×600.</span>
+        <span id="zoomLabel" class="zoom-label">Tỉ lệ: 100%</span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

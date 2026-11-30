@@ -1,0 +1,8 @@
+{
+  "deviceIp": "172.31.98.70",
+  "devicePort": 8766,
+  "serverPort": 8765,
+  "weatherCity": "Ha noi",
+  "weatherLat": 10.8231,
+  "weatherLon": 106.6297
+}

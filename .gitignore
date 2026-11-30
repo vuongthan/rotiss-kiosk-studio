@@ -1,0 +1,16 @@
+# Local build & runtime artifacts
+.toolchain/
+android/build/classes/
+android/build/dex/
+android/build/app-*.apk
+android/build/classes.jar
+android/build/*.idsig
+android/debug.keystore
+
+data/server.log
+data/assets/*_orig.*
+data/assets/*_sharp.*
+data/assets/*_blur.*
+*.tmp
+__pycache__/
+*.pyc

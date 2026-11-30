@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "canvas": {
+    "width": 1024,
+    "height": 600
+  },
+  "themeId": "midnight-ocean",
+  "background": {
+    "mode": "ocean",
+    "color": "#09111e",
+    "color2": "#13294b",
+    "imageName": "bg_da55373c2e",
+    "blurRadius": 24,
+    "panSpeed": 1,
+    "dim": 0,
+    "pixelShift": true
+  },
+  "widgets": [
+    {
+      "id": "w_clock",
+      "type": "clock",
+      "style": "flip",
+      "x": 24,
+      "y": 24,
+      "w": 976,
+      "h": 195,
+      "bgColor": "#323135",
+      "bgOpacity": 0.19,
+      "textColor": "#f8fafc",
+      "accentColor": "#ffffff",
+      "borderRadius": 18,
+      "fontFamily": "mono",
+      "fontScale": 1.01,
+      "props": {
+        "showSeconds": true,
+        "use24h": true,
+        "showLunar": true,
+        "flipOpacity": 0.48
+      }
+    },
+    {
+      "id": "w_weather",
+      "type": "weather",
+      "style": "card",
+      "x": 24,
+      "y": 235,
+      "w": 416,
+      "h": 184,
+      "bgColor": "#0f172a",
+      "bgOpacity": 0,
+      "textColor": "#e2e8f0",
+      "accentColor": "#38bdf8",
+      "borderRadius": 18,
+      "fontFamily": "sans",
+      "fontScale": 1,
+      "props": {
+        "city": "Ha noi"
+      }
+    },
+    {
+      "id": "w_media",
+      "type": "media",
+      "style": "win_smtc",
+      "x": 24,
+      "y": 440,
+      "w": 416,
+      "h": 136,
+      "bgColor": "#0f172a",
+      "bgOpacity": 0.31,
+      "textColor": "#f8fafc",
+      "accentColor": "#38bdf8",
+      "borderRadius": 18,
+      "fontFamily": "sans",
+      "fontScale": 1,
+      "props": {
+        "showVolume": true
+      }
+    },
+    {
+      "id": "w_calendar",
+      "type": "calendar",
+      "style": "month_lunar",
+      "x": 456,
+      "y": 232,
+      "w": 548,
+      "h": 344,
+      "bgColor": "#0f172a",
+      "bgOpacity": 0.06,
+      "textColor": "#f1f5f9",
+      "accentColor": "#38bdf8",
+      "borderRadius": 18,
+      "fontFamily": "sans",
+      "fontScale": 1,
+      "props": {
+        "showLunar": true,
+        "weekStartMonday": true
+      }
+    }
+  ],
+  "todos": [
+    {
+      "id": "t1",
+      "time": "09:00",
+      "text": "Kiểm tra lịch làm việc trong ngày",
+      "done": false
+    },
+    {
+      "id": "t2",
+      "time": "14:30",
+      "text": "Review tiến độ công việc",
+      "done": false
+    }
+  ]
+}

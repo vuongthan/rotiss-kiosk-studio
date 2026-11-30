@@ -1,0 +1,234 @@
+{
+  "lastPreTheme": {
+    "id": "bk_1796026191_aa7ff9",
+    "name": "Truoc khi thu Theme",
+    "kind": "pre_theme",
+    "themeId": "midnight-ocean",
+    "widgetCount": 4,
+    "createdAt": 1796026191,
+    "layout": {
+      "widgets": [
+        {
+          "borderRadius": 18,
+          "textColor": "#f8fafc",
+          "bgOpacity": 0.21,
+          "fontScale": 1,
+          "accentColor": "#ffffff",
+          "type": "clock",
+          "h": 174,
+          "bgColor": "#0f172a",
+          "w": 454,
+          "id": "w_clock",
+          "style": "flip",
+          "fontFamily": "mono",
+          "props": {
+            "showLunar": true,
+            "use24h": true,
+            "showSeconds": true
+          },
+          "y": 24,
+          "x": 24
+        },
+        {
+          "borderRadius": 18,
+          "textColor": "#f8fafc",
+          "bgOpacity": 0.33,
+          "fontScale": 1,
+          "accentColor": "#38bdf8",
+          "type": "weather",
+          "h": 212,
+          "bgColor": "#0f172a",
+          "w": 454,
+          "id": "w_weather",
+          "style": "card",
+          "fontFamily": "mono",
+          "props": {
+            "city": "Ha noi"
+          },
+          "y": 206,
+          "x": 20
+        },
+        {
+          "borderRadius": 18,
+          "textColor": "#f8fafc",
+          "bgOpacity": 0.39,
+          "fontScale": 1,
+          "accentColor": "#38bdf8",
+          "type": "media",
+          "h": 150,
+          "bgColor": "#0f172a",
+          "w": 454,
+          "id": "w_media",
+          "style": "win_smtc",
+          "fontFamily": "mono",
+          "props": {
+            "showVolume": true
+          },
+          "y": 430,
+          "x": 20
+        },
+        {
+          "borderRadius": 18,
+          "textColor": "#f8fafc",
+          "bgOpacity": 0,
+          "fontScale": 1,
+          "accentColor": "#38bdf8",
+          "type": "calendar",
+          "h": 560,
+          "bgColor": "#0f172a",
+          "w": 516,
+          "id": "w_calendar",
+          "style": "weekly_arc",
+          "_weeklyView": "weekly",
+          "fontFamily": "mono",
+          "props": {
+            "weekStartMonday": true,
+            "showLunar": true
+          },
+          "y": 20,
+          "x": 488
+        }
+      ],
+      "todos": [
+        {
+          "id": "t1",
+          "text": "Kiểm tra lịch làm việc trong ngày",
+          "time": "09:00",
+          "done": false
+        }
+      ],
+      "themeId": "midnight-ocean",
+      "background": {
+        "dim": 0.07,
+        "color2": "#13294b",
+        "color": "#224173",
+        "pixelShift": true,
+        "mode": "ocean"
+      },
+      "canvas": {
+        "width": 1024,
+        "height": 600
+      },
+      "themeLocked": false,
+      "themeStyle": "default",
+      "version": 1
+    }
+  },
+  "backups": [
+    {
+      "id": "bk_1796026189_771148",
+      "name": "Ban goc hien tai (Weekly Arc)",
+      "kind": "manual",
+      "themeId": "midnight-ocean",
+      "widgetCount": 4,
+      "createdAt": 1796026189,
+      "layout": {
+        "widgets": [
+          {
+            "borderRadius": 18,
+            "textColor": "#f8fafc",
+            "bgOpacity": 0.21,
+            "fontScale": 1,
+            "accentColor": "#ffffff",
+            "type": "clock",
+            "h": 174,
+            "bgColor": "#0f172a",
+            "w": 454,
+            "id": "w_clock",
+            "style": "flip",
+            "fontFamily": "mono",
+            "props": {
+              "showLunar": true,
+              "use24h": true,
+              "showSeconds": true
+            },
+            "y": 24,
+            "x": 24
+          },
+          {
+            "borderRadius": 18,
+            "textColor": "#f8fafc",
+            "bgOpacity": 0.33,
+            "fontScale": 1,
+            "accentColor": "#38bdf8",
+            "type": "weather",
+            "h": 212,
+            "bgColor": "#0f172a",
+            "w": 454,
+            "id": "w_weather",
+            "style": "card",
+            "fontFamily": "mono",
+            "props": {
+              "city": "Ha noi"
+            },
+            "y": 206,
+            "x": 20
+          },
+          {
+            "borderRadius": 18,
+            "textColor": "#f8fafc",
+            "bgOpacity": 0.39,
+            "fontScale": 1,
+            "accentColor": "#38bdf8",
+            "type": "media",
+            "h": 150,
+            "bgColor": "#0f172a",
+            "w": 454,
+            "id": "w_media",
+            "style": "win_smtc",
+            "fontFamily": "mono",
+            "props": {
+              "showVolume": true
+            },
+            "y": 430,
+            "x": 20
+          },
+          {
+            "borderRadius": 18,
+            "textColor": "#f8fafc",
+            "bgOpacity": 0,
+            "fontScale": 1,
+            "accentColor": "#38bdf8",
+            "type": "calendar",
+            "h": 560,
+            "bgColor": "#0f172a",
+            "w": 516,
+            "id": "w_calendar",
+            "style": "weekly_arc",
+            "_weeklyView": "weekly",
+            "fontFamily": "mono",
+            "props": {
+              "weekStartMonday": true,
+              "showLunar": true
+            },
+            "y": 20,
+            "x": 488
+          }
+        ],
+        "todos": [
+          {
+            "id": "t1",
+            "text": "Kiểm tra lịch làm việc trong ngày",
+            "time": "09:00",
+            "done": false
+          }
+        ],
+        "themeId": "midnight-ocean",
+        "background": {
+          "dim": 0.07,
+          "color2": "#13294b",
+          "color": "#224173",
+          "pixelShift": true,
+          "mode": "ocean"
+        },
+        "canvas": {
+          "width": 1024,
+          "height": 600
+        },
+        "themeLocked": false,
+        "themeStyle": "default",
+        "version": 1
+      }
+    }
+  ]
+}
