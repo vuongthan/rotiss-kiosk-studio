@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STUDIO_DIR = os.path.join(BASE_DIR, "studio")
+USERSCRIPTS_DIR = os.path.join(BASE_DIR, "userscripts")
 DATA_DIR = os.path.join(BASE_DIR, "data")
 ASSETS_DIR = os.path.join(DATA_DIR, "assets")
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
@@ -33,6 +34,7 @@ file_lock = threading.Lock()
 media_lock = threading.Lock()
 weather_lock = threading.Lock()
 news_lock = threading.Lock()
+yt_lock = threading.Lock()
 
 media_cache = {
     "title": "",
@@ -47,6 +49,39 @@ media_cache = {
 }
 weather_cache = {"ts": 0, "key": "", "data": None}
 news_cache = {"ts": 0, "data": None}
+yt_queue_cache = {
+    "currentVideoId": "",
+    "currentTitle": "",
+    "listTitle": "",
+    "items": [],
+    "updatedAt": 0.0,
+}
+yt_history = []
+yt_cmd_state = {"seq": 0, "videoId": "", "index": -1, "title": "", "ts": 0.0}
+yt_cmd_poll_ts = 0.0
+
+
+def record_yt_history(title, channel=""):
+    t = (title or "").strip()
+    if not t:
+        return
+    ch = (channel or "").strip()
+    with yt_lock:
+        if yt_history and yt_history[0].get("title") == t:
+            return
+        yt_history[:] = [x for x in yt_history if x.get("title") != t]
+        yt_history.insert(0, {
+            "videoId": "",
+            "title": t,
+            "channel": ch,
+            "duration": "",
+            "active": True,
+            "kind": "history",
+        })
+        if len(yt_history) > 8:
+            del yt_history[8:]
+        for idx, item in enumerate(yt_history):
+            item["active"] = (idx == 0)
 
 
 def clean_rss_text(raw):
@@ -275,7 +310,9 @@ media_worker = MediaWorker()
 def media_poll_loop():
     while True:
         try:
-            media_worker.command("poll")
+            st = media_worker.command("poll")
+            if st and st.get("title"):
+                record_yt_history(st.get("title"), st.get("artist") or st.get("app") or "")
         except Exception:
             pass
         time.sleep(1.2)
@@ -547,6 +584,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self.serve_file(os.path.join(STUDIO_DIR, "liquid_water_bg.jpg"), "image/jpeg")
         if path == "/liquid_glass_overlay.png":
             return self.serve_file(os.path.join(STUDIO_DIR, "liquid_glass_overlay.png"), "image/png")
+        if path == "/rotiss_youtube_sync.user.js":
+            return self.serve_file(os.path.join(USERSCRIPTS_DIR, "rotiss_youtube_sync.user.js"), "application/javascript; charset=utf-8")
 
         if path.startswith("/assets/"):
             fname = os.path.basename(path)
@@ -625,6 +664,50 @@ class StudioHandler(BaseHTTPRequestHandler):
             force = (qs.get("force") or ["0"])[0] == "1"
             topic = (qs.get("topic") or [""])[0]
             return self.send_json(fetch_news_vn(topic=topic, force=force))
+
+        if path == "/api/yt_cmd":
+            global yt_cmd_poll_ts
+            qs = urllib.parse.parse_qs(parsed.query)
+            try:
+                since = int((qs.get("since") or ["0"])[0])
+            except Exception:
+                since = 0
+            now = time.time()
+            with yt_lock:
+                yt_cmd_poll_ts = now
+                cmd = None
+                if yt_cmd_state["seq"] > since and (now - yt_cmd_state["ts"]) < 15.0:
+                    cmd = {
+                        "seq": yt_cmd_state["seq"],
+                        "videoId": yt_cmd_state["videoId"],
+                        "index": yt_cmd_state["index"],
+                        "title": yt_cmd_state["title"],
+                    }
+            return self.send_json({"ok": True, "cmd": cmd})
+
+        if path == "/api/yt_queue":
+            now = time.time()
+            with yt_lock:
+                connected = (now - yt_cmd_poll_ts) < 12.0 or (yt_queue_cache["updatedAt"] > 0 and (now - yt_queue_cache["updatedAt"]) < 20.0)
+                items = list(yt_queue_cache["items"])
+                source = "userscript"
+                list_title = yt_queue_cache["listTitle"]
+                cur_vid = yt_queue_cache["currentVideoId"]
+                cur_title = yt_queue_cache["currentTitle"] or media_cache.get("title", "")
+                if not items and yt_history:
+                    items = list(yt_history)
+                    source = "history"
+                    list_title = "Lịch sử phát gần đây (chưa kết nối YouTube Userscript)"
+            return self.send_json({
+                "ok": True,
+                "connected": connected,
+                "source": source,
+                "currentVideoId": cur_vid,
+                "currentTitle": cur_title,
+                "listTitle": list_title,
+                "items": items[:50],
+                "updatedAt": yt_queue_cache["updatedAt"],
+            })
 
         return self.send_json({"error": "Not found"}, 404)
 
@@ -818,6 +901,63 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": bool(opened), "url": url})
             except Exception as e:
                 return self.send_json({"ok": False, "error": str(e)}, 500)
+
+        if path == "/api/yt_queue":
+            items_in = body.get("items") or []
+            clean_items = []
+            for it in items_in[:50]:
+                if not isinstance(it, dict):
+                    continue
+                t = str(it.get("title") or "").strip()
+                if not t:
+                    continue
+                clean_items.append({
+                    "videoId": str(it.get("videoId") or "").strip(),
+                    "title": t,
+                    "channel": str(it.get("channel") or "").strip(),
+                    "duration": str(it.get("duration") or "").strip(),
+                    "active": bool(it.get("active", False)),
+                    "kind": str(it.get("kind") or "upnext").strip(),
+                })
+            with yt_lock:
+                yt_queue_cache["currentVideoId"] = str(body.get("currentVideoId") or "").strip()
+                yt_queue_cache["currentTitle"] = str(body.get("currentTitle") or "").strip()
+                yt_queue_cache["listTitle"] = str(body.get("listTitle") or "").strip()
+                yt_queue_cache["items"] = clean_items
+                yt_queue_cache["updatedAt"] = time.time()
+            return self.send_json({"ok": True, "count": len(clean_items)})
+
+        if path == "/api/yt_play":
+            vid = str(body.get("videoId") or "").strip()
+            title = str(body.get("title") or "").strip()
+            try:
+                idx = int(body.get("index", -1))
+            except Exception:
+                idx = -1
+            now = time.time()
+            with yt_lock:
+                us_active = (now - yt_cmd_poll_ts) < 12.0
+                if vid and us_active:
+                    yt_cmd_state["seq"] += 1
+                    yt_cmd_state["videoId"] = vid
+                    yt_cmd_state["index"] = idx
+                    yt_cmd_state["title"] = title
+                    yt_cmd_state["ts"] = now
+                    yt_queue_cache["currentVideoId"] = vid
+                    if title:
+                        yt_queue_cache["currentTitle"] = title
+                    for it in yt_queue_cache["items"]:
+                        it["active"] = (it.get("videoId") == vid)
+                    return self.send_json({"ok": True, "mode": "userscript", "videoId": vid})
+            if vid:
+                yt_url = f"https://www.youtube.com/watch?v={urllib.parse.quote(vid)}"
+                opened = open_url_in_default_browser(yt_url)
+                return self.send_json({"ok": bool(opened), "mode": "browser", "url": yt_url})
+            if title:
+                q_url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(title)}"
+                opened = open_url_in_default_browser(q_url)
+                return self.send_json({"ok": bool(opened), "mode": "search", "url": q_url})
+            return self.send_json({"ok": False, "error": "Thiếu videoId hoặc title"}, 400)
 
         if path == "/api/media/control":
             action = (body.get("action") or "").strip()

@@ -24,7 +24,7 @@
     {
       "borderRadius": 18,
       "textColor": "#f8fafc",
-      "bgOpacity": 0.33,
+      "bgOpacity": 0.09,
       "fontScale": 1,
       "accentColor": "#38bdf8",
       "type": "weather",
@@ -77,8 +77,7 @@
         "showLunar": true
       },
       "y": 208,
-      "x": 488,
-      "_weeklyView": "weekly"
+      "x": 488
     }
   ],
   "todos": [

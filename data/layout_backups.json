@@ -1,11 +1,11 @@
 {
   "lastPreTheme": {
-    "id": "bk_1796026191_aa7ff9",
-    "name": "Truoc khi thu Theme",
+    "id": "bk_1796113068_a7b524",
+    "name": "Trước Theme: Liquid Glass Prism",
     "kind": "pre_theme",
     "themeId": "midnight-ocean",
     "widgetCount": 4,
-    "createdAt": 1796026191,
+    "createdAt": 1796113068,
     "layout": {
       "widgets": [
         {
@@ -17,7 +17,7 @@
           "type": "clock",
           "h": 174,
           "bgColor": "#0f172a",
-          "w": 454,
+          "w": 984,
           "id": "w_clock",
           "style": "flip",
           "fontFamily": "mono",
@@ -27,16 +27,16 @@
             "showSeconds": true
           },
           "y": 24,
-          "x": 24
+          "x": 20
         },
         {
           "borderRadius": 18,
           "textColor": "#f8fafc",
-          "bgOpacity": 0.33,
+          "bgOpacity": 0.09,
           "fontScale": 1,
           "accentColor": "#38bdf8",
           "type": "weather",
-          "h": 212,
+          "h": 210,
           "bgColor": "#0f172a",
           "w": 454,
           "id": "w_weather",
@@ -45,7 +45,7 @@
           "props": {
             "city": "Ha noi"
           },
-          "y": 206,
+          "y": 208,
           "x": 20
         },
         {
@@ -70,22 +70,21 @@
         {
           "borderRadius": 18,
           "textColor": "#f8fafc",
-          "bgOpacity": 0,
+          "bgOpacity": 0.39,
           "fontScale": 1,
           "accentColor": "#38bdf8",
           "type": "calendar",
-          "h": 560,
+          "h": 372,
           "bgColor": "#0f172a",
           "w": 516,
           "id": "w_calendar",
           "style": "weekly_arc",
-          "_weeklyView": "weekly",
           "fontFamily": "mono",
           "props": {
             "weekStartMonday": true,
             "showLunar": true
           },
-          "y": 20,
+          "y": 208,
           "x": 488
         }
       ],
