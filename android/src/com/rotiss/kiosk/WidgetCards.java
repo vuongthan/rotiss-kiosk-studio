@@ -9,6 +9,7 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -594,6 +595,7 @@ public class WidgetCards {
     public static class MediaCardView extends LinearLayout {
         private final ImageView thumbIv;
         private final TextView appTv;
+        private final TextView queuePillTv;
         private final TextView titleTv;
         private final TextView artistTv;
         private final Button btnPrev, btnPlay, btnNext, btnVolDown, btnVolUp;
@@ -604,6 +606,7 @@ public class WidgetCards {
         private boolean neumorph = false;
         private boolean retro = false;
         private boolean liquidGlass = false;
+        private boolean liquid2 = false;
         private boolean isPlayingState = false;
 
         public MediaCardView(Context ctx, final MediaActionListener listener) {
@@ -614,6 +617,13 @@ public class WidgetCards {
             LinearLayout top = new LinearLayout(ctx);
             top.setOrientation(HORIZONTAL);
             top.setGravity(Gravity.CENTER_VERTICAL);
+            top.setClickable(true);
+            top.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (listener != null) listener.onAction("open_queue");
+                }
+            });
             addView(top, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
 
             thumbIv = new ImageView(ctx);
@@ -627,10 +637,22 @@ public class WidgetCards {
             info.setOrientation(VERTICAL);
             top.addView(info, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
 
+            LinearLayout appRow = new LinearLayout(ctx);
+            appRow.setOrientation(HORIZONTAL);
+            appRow.setGravity(Gravity.CENTER_VERTICAL);
+            info.addView(appRow, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
             appTv = new TextView(ctx);
             appTv.setTypeface(null, Typeface.BOLD);
             appTv.setSingleLine(true);
-            info.addView(appTv);
+            appRow.addView(appTv, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+
+            queuePillTv = new TextView(ctx);
+            queuePillTv.setText("≡ List");
+            queuePillTv.setTypeface(null, Typeface.BOLD);
+            queuePillTv.setSingleLine(true);
+            queuePillTv.setPadding(8, 2, 8, 2);
+            appRow.addView(queuePillTv, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
 
             titleTv = new TextView(ctx);
             titleTv.setTypeface(null, Typeface.BOLD);
@@ -686,7 +708,11 @@ public class WidgetCards {
             addView(liquidBar, lblp);
         }
 
-        private GradientDrawable makeBtnBg(boolean neu, boolean activePill) {
+        private Drawable makeBtnBg(boolean neu, boolean activePill) {
+            if (liquid2) {
+                NineSliceDrawable d = GlassAssets.button(activePill);
+                if (d != null) return d;
+            }
             if (liquidGlass) {
                 GradientDrawable gd = new GradientDrawable(
                         GradientDrawable.Orientation.TOP_BOTTOM,
@@ -734,6 +760,15 @@ public class WidgetCards {
 
         public void setLiquidGlass(boolean lg) {
             this.liquidGlass = lg;
+            refreshSkin();
+        }
+
+        public void setLiquid2(boolean v) {
+            this.liquid2 = v;
+            if (v) {
+                this.liquidGlass = true;
+                GlassAssets.ensure(getContext());
+            }
             refreshSkin();
         }
 
@@ -804,6 +839,15 @@ public class WidgetCards {
             appTv.setTypeface(tf, Typeface.BOLD);
             appTv.setTextColor(accentColor);
             appTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * k);
+
+            queuePillTv.setTypeface(tf, Typeface.BOLD);
+            queuePillTv.setTextColor(accentColor);
+            queuePillTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(9f, 10f * k));
+            queuePillTv.setPadding(Math.round(7 * k), Math.round(2 * k), Math.round(7 * k), Math.round(2 * k));
+            GradientDrawable qbg = new GradientDrawable();
+            qbg.setColor(Color.argb(34, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
+            qbg.setCornerRadius(Math.round(10 * k));
+            queuePillTv.setBackground(qbg);
 
             titleTv.setTypeface(tf, Typeface.BOLD);
             titleTv.setTextColor(textColor);

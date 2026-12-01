@@ -64,6 +64,15 @@ public class MainActivity extends Activity {
             closeNewsDetail();
         }
     };
+    private MediaQueueView mediaQueueView;
+    private JSONObject latestMediaQueueJson;
+    private static final long MEDIA_QUEUE_AUTO_CLOSE_MS = 30000L;
+    private final Runnable mediaQueueTimeoutTask = new Runnable() {
+        @Override
+        public void run() {
+            closeMediaQueue();
+        }
+    };
     private final java.util.HashMap<String, JSONObject> recentCitiesMap = new java.util.HashMap<String, JSONObject>();
     private final List<WeatherWidgetView> weatherViews = new ArrayList<WeatherWidgetView>();
     private final List<WidgetCards.MediaCardView> mediaViews = new ArrayList<WidgetCards.MediaCardView>();
@@ -167,9 +176,24 @@ public class MainActivity extends Activity {
         rootLayout.addView(widgetsLayer, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(rootLayout);
 
+        showWelcomeIntro();
+
         startService(new Intent(this, KioskHttpService.class));
         applyLayoutFromPrefs();
         bootstrapFromPcAsync();
+    }
+
+    private void showWelcomeIntro() {
+        if (rootLayout == null) return;
+        final IntroView intro = new IntroView(this);
+        rootLayout.addView(intro, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        intro.setOnFinish(new IntroView.OnFinish() {
+            @Override
+            public void onFinish() {
+                if (rootLayout != null) rootLayout.removeView(intro);
+            }
+        });
     }
 
     @Override
@@ -204,11 +228,16 @@ public class MainActivity extends Activity {
         uiHandler.removeCallbacks(pixelShiftTask);
         uiHandler.removeCallbacks(weatherDetailTimeoutTask);
         uiHandler.removeCallbacks(newsDetailTimeoutTask);
+        uiHandler.removeCallbacks(mediaQueueTimeoutTask);
         super.onPause();
     }
 
     @Override
     public void onBackPressed() {
+        if (mediaQueueView != null) {
+            closeMediaQueue();
+            return;
+        }
         if (newsDetailView != null) {
             closeNewsDetail();
             return;
@@ -296,7 +325,11 @@ public class MainActivity extends Activity {
                     || "retro-paper".equals(layout.optString("themeId", ""));
             boolean isLiquid = "liquid".equals(layout.optString("themeStyle", ""))
                     || "liquid-glass".equals(layout.optString("themeId", ""));
+            boolean isLiquid2 = "liquid2".equals(layout.optString("themeStyle", ""))
+                    || "liquid-glass-2".equals(layout.optString("themeId", ""));
+            if (isLiquid2) GlassAssets.ensure(this);
             int neuPad = Math.round(14f * sx);
+            int glassPad = 26; // matches the shadow margin baked into lg2_panel.png
 
             widgetsLayer.removeAllViews();
             weatherViews.clear();
@@ -356,7 +389,7 @@ public class MainActivity extends Activity {
                             : bgOpacity;
                     cv.setNeumorph(isNeumorph);
                     cv.setRetro(isRetro);
-                    cv.setLiquidGlass(isLiquid);
+                    cv.setLiquidGlass(isLiquid || isLiquid2);
                     cv.configure(style, bgColor, bgOpacity, flipOp, textColor, accentColor, fontFam, fontScale, showSec, use24h, showLunar);
                     cv.setOnClickListener(new View.OnClickListener() {
                         @Override
@@ -377,7 +410,7 @@ public class MainActivity extends Activity {
                     boolean showLunar = props == null || props.optBoolean("showLunar", true);
                     lmv.setNeumorph(isNeumorph);
                     lmv.setRetro(isRetro);
-                    lmv.setLiquidGlass(isLiquid);
+                    lmv.setLiquidGlass(isLiquid || isLiquid2);
                     lmv.configure(style, textColor, accentColor, fontFam, fontScale, showLunar);
                     lmv.setTodos(todos);
                     lmv.setOnNewEventListener(new Runnable() {
@@ -393,7 +426,7 @@ public class MainActivity extends Activity {
                     weatherCity = props != null ? props.optString("city", "Ho Chi Minh") : "Ho Chi Minh";
                     wv.setNeumorph(isNeumorph);
                     wv.setRetro(isRetro);
-                    wv.setLiquidGlass(isLiquid);
+                    wv.setLiquidGlass(isLiquid || isLiquid2);
                     wv.configure(bgColor, bgOpacity, textColor, accentColor, radius, fontFam, fontScale, weatherCity);
                     try {
                         String cachedWx = getSharedPreferences(KioskHttpService.PREFS, MODE_PRIVATE).getString("weatherCacheJson", "");
@@ -419,12 +452,17 @@ public class MainActivity extends Activity {
                     WidgetCards.MediaCardView mv = new WidgetCards.MediaCardView(this, new WidgetCards.MediaActionListener() {
                         @Override
                         public void onAction(String action) {
-                            sendMediaCommandAsync(action);
+                            if ("open_queue".equals(action)) {
+                                openMediaQueue();
+                            } else {
+                                sendMediaCommandAsync(action);
+                            }
                         }
                     });
                     mv.setNeumorph(isNeumorph);
                     mv.setRetro(isRetro);
-                    mv.setLiquidGlass(isLiquid);
+                    mv.setLiquidGlass(isLiquid || isLiquid2);
+                    mv.setLiquid2(isLiquid2);
                     mv.configure(textColor, accentColor, fontFam, fontScale, width, height);
                     mediaViews.add(mv);
                     mediaAccents.add(accentColor);
@@ -434,6 +472,18 @@ public class MainActivity extends Activity {
                 if (widgetView != null) {
                     if (isLiquid) {
                         // Photorealistic Liquid Glass backdrop & refractive squircles are pre-rendered in BackgroundView PNG
+                        widgetView.setBackground(null);
+                    } else if (isLiquid2) {
+                        // Liquid Glass 2: a single pre-rendered 9-slice PNG panel per widget (ultra-light)
+                        NineSliceDrawable gp = GlassAssets.panel();
+                        if (gp != null) {
+                            View glassBg = new View(this);
+                            glassBg.setBackground(gp);
+                            FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(width + glassPad * 2, height + glassPad * 2);
+                            glp.leftMargin = x - glassPad;
+                            glp.topMargin = y - glassPad;
+                            widgetsLayer.addView(glassBg, glp);
+                        }
                         widgetView.setBackground(null);
                     } else if (isNeumorph) {
                         WidgetCards.NeumorphBackdropView backdrop = new WidgetCards.NeumorphBackdropView(this, radius, neuPad);
@@ -551,6 +601,8 @@ public class MainActivity extends Activity {
 
     private void openWeatherDetail() {
         if (weatherDetailView != null || rootLayout == null) return;
+        closeNewsDetail();
+        closeMediaQueue();
         weatherDetailView = new WeatherDetailView(this, new WeatherDetailView.Listener() {
             @Override
             public void onClose() {
@@ -618,6 +670,7 @@ public class MainActivity extends Activity {
     private void openNewsDetail() {
         if (newsDetailView != null || rootLayout == null) return;
         closeWeatherDetail();
+        closeMediaQueue();
         newsDetailView = new NewsDetailView(this, new NewsDetailView.Listener() {
             @Override
             public void onClose() {
@@ -680,6 +733,146 @@ public class MainActivity extends Activity {
             rootLayout.removeView(newsDetailView);
             newsDetailView = null;
         }
+    }
+
+    private void openMediaQueue() {
+        if (mediaQueueView != null || rootLayout == null) return;
+        closeWeatherDetail();
+        closeNewsDetail();
+        mediaQueueView = new MediaQueueView(this, new MediaQueueView.Listener() {
+            @Override
+            public void onClose() {
+                closeMediaQueue();
+            }
+
+            @Override
+            public void onRefresh() {
+                resetMediaQueueTimeout();
+                fetchMediaQueueAsync();
+            }
+
+            @Override
+            public void onSelectItem(String videoId, int index, String title) {
+                resetMediaQueueTimeout();
+                playYoutubeItemAsync(videoId, index, title);
+            }
+
+            @Override
+            public void onUserInteraction() {
+                resetMediaQueueTimeout();
+            }
+        });
+        rootLayout.addView(mediaQueueView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        if (latestMediaQueueJson != null) {
+            mediaQueueView.setQueueData(latestMediaQueueJson);
+        } else {
+            mediaQueueView.setLoading(true);
+        }
+        resetMediaQueueTimeout();
+        fetchMediaQueueAsync();
+    }
+
+    private void resetMediaQueueTimeout() {
+        uiHandler.removeCallbacks(mediaQueueTimeoutTask);
+        if (mediaQueueView != null) {
+            uiHandler.postDelayed(mediaQueueTimeoutTask, MEDIA_QUEUE_AUTO_CLOSE_MS);
+        }
+    }
+
+    private void closeMediaQueue() {
+        uiHandler.removeCallbacks(mediaQueueTimeoutTask);
+        if (mediaQueueView != null && rootLayout != null) {
+            rootLayout.removeView(mediaQueueView);
+            mediaQueueView = null;
+        }
+    }
+
+    private void fetchMediaQueueAsync() {
+        final String pcUrl = getPcUrl();
+        if (pcUrl.length() == 0) {
+            if (mediaQueueView != null) {
+                mediaQueueView.setLoading(false);
+                mediaQueueView.setStatusBanner("⚠️ Chưa kết nối PC Server — không thể tải YouTube Queue");
+            }
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String res = httpGet(pcUrl + "/api/yt_queue", 1500, 3500);
+                    if (res != null) {
+                        final JSONObject q = new JSONObject(res);
+                        if (q.optBoolean("ok", false)) {
+                            latestMediaQueueJson = q;
+                            uiHandler.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (mediaQueueView != null) {
+                                        mediaQueueView.setQueueData(q);
+                                    }
+                                }
+                            });
+                            return;
+                        }
+                    }
+                } catch (Exception ignored) {}
+                uiHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (mediaQueueView != null) {
+                            mediaQueueView.setLoading(false);
+                            mediaQueueView.setStatusBanner("⚠️ Không kết nối được /api/yt_queue trên PC");
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void playYoutubeItemAsync(final String videoId, final int index, final String title) {
+        final String pcUrl = getPcUrl();
+        if (pcUrl.length() == 0) {
+            if (mediaQueueView != null) mediaQueueView.setStatusBanner("⚠️ Chưa kết nối PC");
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    JSONObject body = new JSONObject();
+                    body.put("videoId", videoId != null ? videoId : "");
+                    body.put("index", index);
+                    body.put("title", title != null ? title : "");
+                    String res = httpPost(pcUrl + "/api/yt_play", body.toString());
+                    if (res != null) {
+                        JSONObject j = new JSONObject(res);
+                        final boolean ok = j.optBoolean("ok", false);
+                        final String mode = j.optString("mode", "");
+                        uiHandler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (mediaQueueView != null) {
+                                    if (!ok) {
+                                        mediaQueueView.setStatusBanner("⚠️ Không phát được bài hát trên PC");
+                                    } else if ("userscript".equals(mode)) {
+                                        mediaQueueView.setStatusBanner("✓ Đã chuyển bài trong tab Firefox: " + title);
+                                    } else {
+                                        mediaQueueView.setStatusBanner("✓ Đã mở trên trình duyệt PC: " + title);
+                                    }
+                                }
+                            }
+                        });
+                        if (ok) {
+                            try { Thread.sleep(1100); } catch (InterruptedException ignored) {}
+                            fetchMediaAsync();
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+        }).start();
     }
 
     private void fetchNewsAsync(final boolean forceRefresh) {
@@ -1256,8 +1449,10 @@ public class MainActivity extends Activity {
         conn.setConnectTimeout(2500);
         conn.setReadTimeout(4000);
         conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        byte[] payload = jsonBody.getBytes("UTF-8");
+        conn.setFixedLengthStreamingMode(payload.length);
         OutputStream os = conn.getOutputStream();
-        os.write(jsonBody.getBytes("UTF-8"));
+        os.write(payload);
         os.flush();
         os.close();
         if (conn.getResponseCode() != 200) {

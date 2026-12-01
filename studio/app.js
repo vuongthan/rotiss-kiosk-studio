@@ -135,6 +135,24 @@
       ],
     },
     {
+      id: "liquid-glass-2",
+      name: "Liquid Glass 2 (PNG siêu nhẹ)",
+      desc: "Kính mờ render sẵn PNG 9-slice — khung/nút đều là ảnh, máy yếu không phải blur/bóng runtime",
+      previewBg: "linear-gradient(135deg, #eef1f6, #cfd6e2)",
+      previewText: "#0f172a",
+      themeStyle: "liquid2",
+      lockedByDefault: true,
+      background: { mode: "gradient", color: "#e9edf3", color2: "#d4dbe6", dim: 0, pixelShift: true },
+      cardBg: "#ffffff", cardOpacity: 0.34, text: "#0f172a", accent: "#2563eb",
+      clockStyle: "flip", calStyle: "month_lunar", radius: 26,
+      fixedWidgets: [
+        { id: "w_clock", type: "clock", style: "flip", x: 24, y: 24, w: 432, h: 196, bgColor: "#ffffff", bgOpacity: 0.34, textColor: "#0f172a", accentColor: "#2563eb", borderRadius: 26, fontFamily: "sans", fontScale: 1.0, props: { showSeconds: true, use24h: true, showLunar: true, flipOpacity: 0.4 } },
+        { id: "w_weather", type: "weather", style: "card", x: 24, y: 240, w: 432, h: 158, bgColor: "#ffffff", bgOpacity: 0.34, textColor: "#0f172a", accentColor: "#2563eb", borderRadius: 26, fontFamily: "sans", fontScale: 1.0, props: { city: "Ha noi" } },
+        { id: "w_media", type: "media", style: "win_smtc", x: 24, y: 418, w: 432, h: 158, bgColor: "#ffffff", bgOpacity: 0.34, textColor: "#0f172a", accentColor: "#2563eb", borderRadius: 26, fontFamily: "sans", fontScale: 1.0, props: { showVolume: true } },
+        { id: "w_calendar", type: "calendar", style: "month_lunar", x: 478, y: 24, w: 522, h: 552, bgColor: "#ffffff", bgOpacity: 0.34, textColor: "#0f172a", accentColor: "#2563eb", borderRadius: 26, fontFamily: "sans", fontScale: 1.0, props: { showLunar: true, weekStartMonday: true } },
+      ],
+    },
+    {
       id: "soft-neumorph",
       name: "Tactile Neumorph Light",
       desc: "Nổi 3D sáng mịn kiểu mẫu UI (Khóa chuẩn toàn màn)",
@@ -2294,10 +2312,36 @@
           <div style="font-size:12px;">Tiêu đề: <b>${mediaState.title || "(trống)"}</b></div>
           <div style="font-size:12px;">Âm lượng PC: <b>${mediaState.volume}%</b></div>
         </div>
+        <div class="field-group">
+          <label>Đồng bộ Playlist YouTube (Firefox)</label>
+          <div id="ytQueueStatusBox" style="font-size:12px;color:#94a3b8;">Đang kiểm tra trạng thái Userscript...</div>
+          <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;">
+            <a href="/rotiss_youtube_sync.user.js" target="_blank" class="btn-primary-sm" style="text-decoration:none;display:inline-flex;align-items:center;">⬇ Cài YouTube Userscript</a>
+            <button id="btnCopyYtScriptUrl" class="btn-secondary-sm" type="button">Copy URL Script</button>
+          </div>
+          <div style="font-size:11px;color:#94a3b8;margin-top:4px;">Cài extension <b>Violentmonkey</b> hoặc <b>Tampermonkey</b> trên Firefox rồi bấm <b>Cài YouTube Userscript</b> để chạm phần tiêu đề Media trên Android là xem & chọn bài ngay trong tab đang mở.</div>
+        </div>
         <button id="btnAddMediaWidget" class="btn-primary-sm">+ Thêm / Chọn widget PC Media</button>`;
       document.getElementById("btnAddMediaWidget").addEventListener("click", () => {
         upsertWidget("media", "win_smtc", { x: 24, y: 381, w: 410, h: 195, props: { showVolume: true } });
       });
+      document.getElementById("btnCopyYtScriptUrl").addEventListener("click", async () => {
+        const url = `${location.origin}/rotiss_youtube_sync.user.js`;
+        try { await navigator.clipboard.writeText(url); setStatus("Đã copy link Userscript: " + url); }
+        catch { setStatus("Link Userscript: " + url); }
+      });
+      fetch("/api/yt_queue").then(r => r.json()).then(q => {
+        const box = document.getElementById("ytQueueStatusBox");
+        if (!box) return;
+        const cnt = Array.isArray(q.items) ? q.items.length : 0;
+        if (q.connected) {
+          box.innerHTML = `<span style="color:#4ade80;font-weight:600;">● Đang kết nối Firefox YouTube</span> • <b>${cnt}</b> bài (${q.listTitle || "Queue"})`;
+        } else if (cnt > 0) {
+          box.innerHTML = `<span style="color:#fbbf24;font-weight:600;">○ Chưa bật Userscript</span> • Dự phòng lịch sử PC (${cnt} bài)`;
+        } else {
+          box.innerHTML = `<span style="color:#f87171;">○ Chưa nhận queue từ Firefox</span>`;
+        }
+      }).catch(() => {});
     } else if (activeTab === "background") {
       const bg = layout.background || {};
       d.innerHTML = `
